@@ -1,5 +1,5 @@
 // The music's building blocks: a small DSP kit, instruments, drums, effects.
-package booth
+package music
 
 import "core:math"
 

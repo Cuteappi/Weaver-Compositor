@@ -1,5 +1,5 @@
 // Songs and the player.
-package booth
+package music
 
 // ---------------------------------------------------------------------------- song
 

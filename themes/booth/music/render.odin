@@ -1,5 +1,5 @@
 // Rendering the music to samples.
-package booth
+package music
 
 import "core:math"
 

@@ -1,5 +1,5 @@
 // The composer: writing a song in a station's style, and its sound design.
-package booth
+package music
 
 import "core:math"
 
