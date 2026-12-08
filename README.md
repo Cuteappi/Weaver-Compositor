@@ -82,7 +82,7 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
 - **Own protocol scanner** (`tools/scanner`) in Odin. It turns protocol XML into interface
   tables, typed request vtables with a generated dispatcher per interface, and event
   senders. No C varargs or libffi are involved.
-- **The booth** (the scene, `themes/booth/booth.odin`, `themes/booth/booth.slang`), all procedural and
+- **The booth** (the scene, `themes/booth/booth.odin`, `themes/booth/shaders/booth.slang`), all procedural and
   modelled from parts with a small kit (`src/core/model.odin`: bevelled boxes, lathes,
   rounded-rectangle lofts, tubes) with ambient occlusion baked into the vertices:
   - nine CRTs, each with its own size and aspect; a workspace's desktop is its TV's glass,
@@ -487,7 +487,7 @@ The repository:
 | `themes/booth/` | the booth theme (package `booth`), built as `build/themes/booth.so` and reloaded while WC runs |
 | `packages/wl/` | WC's own Wayland server library and the generated protocol code |
 | `packages/bindings/` | bindings to C libraries: libdrm, libinput, libseat, xkbcommon, Box3D |
-| `shaders/` | the Slang shaders (the booth's materials are `themes/booth/booth.slang`) |
+| `shaders/` | the Slang shaders (the booth's materials are `themes/booth/shaders/booth.slang`) |
 | `../WC-docs/` | the documentation and courses (a sibling folder) |
 
 Each folder is an Odin package, and each imports only the ones below it (shell → wayland →

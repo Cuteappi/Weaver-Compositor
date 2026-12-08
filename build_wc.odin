@@ -90,13 +90,13 @@ main :: proc() {
 
 	// 3. Shaders. They import each other, so any changed .slang rebuilds them all.
 	slangc := find_slangc()
-	// (and the theme's materials: mesh.slang imports themes/booth/booth.slang)
-	slang_files := concat(list_files("shaders", ".slang"), list_files("themes/booth", ".slang"))
+	// (and the theme's materials: mesh.slang imports themes/booth/shaders/booth.slang)
+	slang_files := concat(list_files("shaders", ".slang"), list_files("themes/booth/shaders", ".slang"))
 	for s in SHADERS {
 		dst := fmt.tprintf("build/shaders/%s.spv", s.out)
 		if !up_to_date(dst, ..slang_files) {
 			step("shader %s (%s.slang:%s)", s.out, s.module, s.entry)
-			run(slangc, fmt.tprintf("shaders/%s.slang", s.module), "-I", "shaders", "-I", "themes/booth", "-target", "spirv", "-profile", "spirv_1_5",
+			run(slangc, fmt.tprintf("shaders/%s.slang", s.module), "-I", "shaders", "-I", "themes/booth/shaders", "-target", "spirv", "-profile", "spirv_1_5",
 				"-entry", s.entry, "-stage", s.stage, "-matrix-layout-column-major", "-O2", "-o", dst)
 		}
 	}
