@@ -30,6 +30,8 @@
 // WC_TAP=0 (no tap to click), WC_NATURAL_SCROLL=1.
 package wc
 
+import "wc:wayland"
+
 import "wc:render"
 
 import "packages:bindings/xkb"
@@ -127,6 +129,7 @@ main :: proc() {
 	defer session_shutdown() // after the renderer has let go of the GPU
 
 	render_hooks()
+	wayland_hooks()
 	if !renderer_init(window) {
 		log.error("cannot start the display; exiting")
 		return
@@ -253,7 +256,7 @@ main :: proc() {
 		rendered := frame_render(scene_frame_uniforms(), scene.refl_draws[:], draws, overlay[:], screens_tube_passes())
 		if rendered {
 			perf_frame()
-			comp_frame_done(u32(now / 1_000_000))
+			comp_frame_done(u32(now / 1_000_000), scene.build_seq)
 			frame_begin()
 		} else {
 			// Nothing was shown (minimized, or the swapchain is being rebuilt): no frame
@@ -1106,5 +1109,14 @@ render_hooks :: proc() {
 		capture_record = screencopy_record,
 		capture_finish = screencopy_finish,
 		frame_captured = shot_captured,
+	}
+}
+
+// What the compositor asks the shell (wayland/hooks.odin).
+wayland_hooks :: proc() {
+	wayland.hooks = {
+		window_closing = scene_window_closing,
+		desktop_rect   = window_desktop_rect,
+		desktop_size   = window_desktop_size,
 	}
 }

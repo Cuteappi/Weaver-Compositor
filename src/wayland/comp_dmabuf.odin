@@ -7,7 +7,7 @@
 // A commit with a dma-buf is applied once the buffer's rendering is done (comp_state.odin):
 // the acquire point's eventfd, or without explicit sync the dma-buf's own fence (implicit
 // sync). wl_buffer.release is sent once the GPU has finished every frame that sampled it.
-package wc
+package wayland
 
 import "wc:base"
 

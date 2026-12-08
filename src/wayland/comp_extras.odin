@@ -2,7 +2,7 @@
 //   wp_viewporter          crop (source) and scale (destination) a surface's buffer
 //   wp_fractional_scale_v1 tell clients the scale to render at (WC's output is 1.0)
 //   wp_cursor_shape_v1     clients name a cursor ("text", "pointer"...) instead of drawing it
-package wc
+package wayland
 
 import "wc:base"
 

@@ -3,7 +3,7 @@
 // The engine works out which window the pointer is over (a ray hits a Screen quad) and
 // where on it, in window pixels. Everything after that (which surface in the window's tree,
 // enter/leave, serials, grabs) happens here.
-package wc
+package wayland
 
 import "wc:base"
 

@@ -16,7 +16,7 @@
 //
 // Only wl_shm buffers (memory the client shares with us): the portal and grim fall back to
 // them when no dma-buf format is offered.
-package wc
+package wayland
 
 import "wc:base"
 

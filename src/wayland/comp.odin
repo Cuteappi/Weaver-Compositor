@@ -5,7 +5,7 @@
 //     destroy handler. Destroy handlers also run when a client disconnects, in an order we
 //     do not control, so every cross-link between two objects is cleared from BOTH sides.
 //   * The engine never sees these structs; it gets generational `Window` handles.
-package wc
+package wayland
 
 import "wc:base"
 
@@ -322,7 +322,7 @@ surface_destroyed :: proc "c" (resource: ^wl.Resource) {
 	viewport_surface_gone(s)
 	// A window's main surface is going: let the scene keep its last picture for the close
 	// animation before the texture is released.
-	if s.xdg != nil && s.xdg.toplevel != nil do scene_window_closing(s.xdg.toplevel.window)
+	if s.xdg != nil && s.xdg.toplevel != nil do hooks.window_closing(s.xdg.toplevel.window)
 
 	surface_states_destroy(s)
 	for cb in s.frame_current do wl.resource_set_user_data(cb, nil)
@@ -649,13 +649,15 @@ comp_dispatch :: proc() {
 }
 
 // After presenting: tell clients the frame was shown so they draw the next one.
-comp_frame_done :: proc(time_ms: u32) {
+// `shown` is the shell's count of scene builds (scene.build_seq): a surface on a screen
+// that was not redrawn in this one gets no frame callback (but one a second).
+comp_frame_done :: proc(time_ms: u32, shown: u64) {
 	now := time_ns()
 	for s in comp.surfaces {
 		if len(s.frame_current) == 0 do continue
 		// on a screen that was not redrawn (out of view): let it draw once a second, not at
 		// the display's rate (tiling.odin tube_needed)
-		hidden := s.on_screen_seq == scene.build_seq && s.shown_seq != scene.build_seq
+		hidden := s.on_screen_seq == shown && s.shown_seq != shown
 		if hidden && now - s.callback_ns < 1_000_000_000 do continue
 		s.callback_ns = now
 		for cb in s.frame_current {

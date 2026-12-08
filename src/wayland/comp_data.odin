@@ -11,7 +11,7 @@
 // leave with a fresh offer, the target accepts a MIME type and the two sides agree on an
 // action (copy, move, ask). Releasing the button drops (when the target accepted) and the
 // data moves through receive like a paste.
-package wc
+package wayland
 
 import "wc:base"
 

@@ -478,13 +478,23 @@ The repository:
 
 | Folder | What |
 |---|---|
-| `src/` | WC itself (package `wc`): the compositor, scene, tiling, renderer, display backends |
-| `src/core/` | what WC and its themes share (package `core`): maths, mesh builders, render and scene types, and the theme interface (`theme.odin`) |
+| `src/` | the shell (package `wc`): the main loop, scene and camera, tiling, the docked TV frame, UI overlays, Lua scripting, apps, Bluetooth, the theme link |
+| `src/wayland/` | the compositor: clients, surfaces, windows, the seat, buffers, every protocol |
+| `src/render/` | the Vulkan renderer and its display output (KMS, hotplug, the copy across GPUs) |
+| `src/platform/` | the seat (libseat), libinput, DRM syncobjs |
+| `src/base/` | process-wide state: the input state, the backend, the clock, child processes |
+| `src/core/` | what WC and its themes share: maths, mesh builders, render and scene types, the theme interface (`theme.odin`) |
 | `themes/booth/` | the booth theme (package `booth`), built as `build/themes/booth.so` and reloaded while WC runs |
 | `packages/wl/` | WC's own Wayland server library and the generated protocol code |
 | `packages/bindings/` | bindings to C libraries: libdrm, libinput, libseat, xkbcommon, Box3D |
 | `shaders/` | the Slang shaders (the booth's materials are `themes/booth/booth.slang`) |
 | `../WC-docs/` | the documentation and courses (a sibling folder) |
+
+Each folder is an Odin package, and each imports only the ones below it (shell → wayland →
+render → platform → base → core). Where a lower layer needs something from above (the
+compositor asking where a window is shown, libinput handing over an event, the renderer
+recording a frame for the screen recorder), the upper layer fills in that package's `hooks`
+at startup (`main.odin`), so the compiler keeps the layering honest.
 
 **WC and the theme** never import each other's code. WC hands the theme a `Host_API` (the
 scene, the fonts, and the services it may call: textures, meshes, the camera, the OSD,

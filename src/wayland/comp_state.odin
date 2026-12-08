@@ -12,7 +12,7 @@
 //     loop. So a slow GPU client never stalls the compositor's frames, it just shows its
 //     new picture when the picture is ready. States behind a waiting one wait too, so
 //     commits apply in order.
-package wc
+package wayland
 
 import "wc:base"
 

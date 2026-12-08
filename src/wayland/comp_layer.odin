@@ -1,7 +1,7 @@
 // wlr-layer-shell: surfaces pinned to the output's edges in layers (launchers, bars,
 // notifications, wallpapers). The compositor places them from their anchors, size and
 // margins; bars with an exclusive zone shrink the area windows tile into.
-package wc
+package wayland
 
 import "wc:base"
 

@@ -1,6 +1,6 @@
 // xdg-shell (toplevels, popups, positioners), xdg-decoration, and the Window handles
 // the engine uses to refer to toplevels.
-package wc
+package wayland
 
 import "wc:base"
 
@@ -247,7 +247,7 @@ positioner_unconstrain :: proc(p: Positioner, c: [4]i32) -> (pos, size: [2]i32) 
 xdg_origin :: proc(x: ^Xdg_Surface, depth := 0) -> (o: [2]i32, ok: bool) {
 	if x == nil || depth > 32 do return
 	if x.toplevel != nil {
-		r := window_desktop_rect(x.toplevel.window) or_return
+		r := hooks.desktop_rect(x.toplevel.window) or_return
 		return {i32(r[0]), i32(r[1])}, true
 	}
 	if p := x.popup; p != nil {
@@ -286,7 +286,7 @@ popup_place :: proc(p: ^Popup) {
 		// the output for a layer surface's popups
 		out := comp.output_size
 		if top := popup_toplevel(p); top != nil {
-			if ds, ok := window_desktop_size(top.window); ok do out = {i32(ds.x), i32(ds.y)}
+			if ds, ok := hooks.desktop_size(top.window); ok do out = {i32(ds.x), i32(ds.y)}
 		}
 		p.position, p.size = positioner_unconstrain(p.positioner, {-origin.x, -origin.y, out.x, out.y})
 	} else {
@@ -412,7 +412,7 @@ xdg_surface_commit :: proc(x: ^Xdg_Surface) {
 			push_window_event(.Mapped, t.window)
 		} else if !has_buffer && t.mapped {
 			// Unmapped: the client must redo the initial commit/configure handshake.
-			scene_window_closing(t.window) // keep its last picture for the close animation
+			hooks.window_closing(t.window) // keep its last picture for the close animation
 			t.mapped = false
 			x.initial_commit = false
 			x.configured = false
@@ -489,7 +489,7 @@ xdg_surface_get_toplevel :: proc "c" (client: ^wl.Client, resource: ^wl.Resource
 toplevel_destroyed :: proc "c" (resource: ^wl.Resource) {
 	context = base.g_context
 	t := toplevel_from(resource)
-	scene_window_closing(t.window) // keeps the last picture for the close animation
+	hooks.window_closing(t.window) // keeps the last picture for the close animation
 	seat_toplevel_destroyed(t) // focus may sit on its surface, which can outlive the role
 	if t.xdg != nil {
 		t.xdg.toplevel = nil
