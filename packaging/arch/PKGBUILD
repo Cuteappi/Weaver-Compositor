@@ -19,7 +19,7 @@
 #   /etc/xdg/xdg-desktop-portal-wlr/WC            ... which shares WC's one output without a picker
 
 pkgname=weaver
-pkgver=0.1.0.r20261208.031602
+pkgver=0.1.0.r20261208.034210
 pkgrel=1
 pkgdesc='Weaver Compositor (WC): a 3D Wayland compositor in Odin and Vulkan, your desktop is a neon terminal booth'
 arch=(x86_64)
@@ -47,6 +47,14 @@ prepare() {
 	mkdir -p "$srcdir/wc"
 	tar -C "$_root" --exclude=./.git --exclude=./build --exclude=./packaging/arch -cf - . |
 		tar -C "$srcdir/wc" -xf -
+	# Reuse what the working tree has already built and that does not depend on debug or
+	# release: the protocol scanner, the shaders and Box3D's C library (timestamps kept, so
+	# build_wc.odin's checks see them as up to date). Only the Odin compiles run.
+	mkdir -p "$srcdir/wc/build"
+	for f in scanner libbox3d.a shaders; do
+		[ -e "$_root/build/$f" ] && cp -a "$_root/build/$f" "$srcdir/wc/build/"
+	done
+	true
 }
 
 build() {

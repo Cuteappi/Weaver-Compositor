@@ -122,24 +122,31 @@ main :: proc() {
 		os.remove_all("build/box3d")
 	}
 
-	// 5. The compositor.
+	// 5. The compositor and its theme. Odin has no build cache: every `odin build` compiles
+	// the whole program, bindings and all, so a compile whose inputs have not changed since its
+	// output was built (with the same arguments) is skipped. Release builds compile each
+	// package as its own LLVM module, in parallel (-use-separate-modules): about 2 s instead
+	// of 15 for WC, for a little less inlining across packages.
 	common := []string{"-collection:wc=src", "-collection:packages=packages", "-collection:themes=themes", "-vet-unused", "-vet-shadowing", "-strict-style"}
+	optimize := []string{"-o:speed", "-use-separate-modules"} if mode == "release" else []string{"-debug"}
+	if mode == "asan" do optimize = []string{"-debug", "-sanitize:address"}
+	packages := list_files_recursive("packages", ".odin")
 	// The theme: a shared library WC loads at startup and reloads when it changes
 	// (src/theme_link.odin), so `-- theme` rebuilds only it, under a running WC.
-	os.make_directory_all("build/themes")
-	theme_out := "-out:build/themes/booth.so"
-	switch mode {
-	case "release": run(..concat({"odin", "build", "themes/booth", "-build-mode:shared", theme_out, "-o:speed"}, common))
-	case:           run(..concat({"odin", "build", "themes/booth", "-build-mode:shared", theme_out, "-debug"}, common))
+	if mode != "test" {
+		os.make_directory_all("build/themes")
+		theme_inputs := concat(concat(list_files_recursive("themes/booth", ".odin"), list_files_recursive("src/core", ".odin")), packages)
+		theme_inputs = concat(theme_inputs, {"build/libbox3d.a"})
+		compile("build/themes/booth.so", theme_inputs, concat(concat({"odin", "build", "themes/booth", "-build-mode:shared", "-out:build/themes/booth.so"}, optimize), common))
 	}
 	if mode == "theme" {
 		step("ok -> build/themes/booth.so")
 		return
 	}
 	switch mode {
-	case "debug":   run(..concat({"odin", "build", "src", "-out:build/wc", "-debug"}, common))
-	case "asan":    run(..concat({"odin", "build", "src", "-out:build/wc", "-debug", "-sanitize:address"}, common))
-	case "release": run(..concat({"odin", "build", "src", "-out:build/wc", "-o:speed"}, common))
+	case "debug", "asan", "release":
+		wc_inputs := concat(concat(list_files_recursive("src", ".odin"), packages), list_files("build/shaders", ".spv"))
+		compile("build/wc", wc_inputs, concat(concat({"odin", "build", "src", "-out:build/wc"}, optimize), common))
 	case "test":
 		cols := []string{"-collection:wc=src", "-collection:packages=packages", "-collection:themes=themes", "-debug"}
 		os.set_env("WC_THEME", "build/themes/booth.so") // (the test binary is not next to it)
@@ -182,6 +189,35 @@ up_to_date :: proc(output: string, inputs: ..string) -> bool {
 		if time.diff(out, t) > 0 do return false
 	}
 	return true
+}
+
+// Runs a compile (`args`) unless `output` is newer than every input and was built with the
+// same arguments (kept in output + ".args", so debug and release do not pass for each other).
+compile :: proc(output: string, inputs: []string, args: []string) {
+	stamp := fmt.tprintf("%s.args", output)
+	joined := strings.join(args, " ")
+	if prev, err := os.read_entire_file_from_path(stamp, context.temp_allocator); err == nil && string(prev) == joined && up_to_date(output, ..inputs) {
+		return
+	}
+	step("odin %s", output)
+	run(..args)
+	_ = os.write_entire_file(stamp, transmute([]u8)joined)
+}
+
+// The files under `dir` (recursively) ending in `ext`, as paths.
+list_files_recursive :: proc(dir, ext: string) -> []string {
+	out: [dynamic]string
+	infos, err := os.read_directory_by_path(dir, -1, context.allocator)
+	if err != nil do return out[:]
+	for fi in infos {
+		path := join(dir, fi.name)
+		if fi.type == .Directory {
+			append(&out, ..list_files_recursive(path, ext))
+		} else if strings.has_suffix(fi.name, ext) {
+			append(&out, path)
+		}
+	}
+	return out[:]
 }
 
 // The files in `dir` ending in `ext`, as paths.
