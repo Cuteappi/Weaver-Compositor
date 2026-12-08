@@ -17,6 +17,7 @@ Perf :: struct {
 	last_ns: u64,
 	text_ns: u64, // the numbers change 4 times a second (each change re-renders the text)
 	fps:     string,
+	cpu_ms:  f32, // the CPU's work per frame, smoothed (perf_cpu)
 	detail:  string,
 }
 
@@ -30,6 +31,13 @@ perf_toggle :: proc() {
 }
 
 perf_visible :: proc() -> bool { return perf.on }
+
+// The CPU time a frame took (ns), its waits for the GPU and the display left out.
+perf_cpu :: proc(ns: u64) {
+	if !perf.on do return
+	ms := f32(ns) / 1e6
+	perf.cpu_ms = ms if perf.cpu_ms == 0 else perf.cpu_ms * 0.9 + ms * 0.1
+}
 
 // Called once per frame shown.
 perf_frame :: proc() {
@@ -70,7 +78,7 @@ perf_draw :: proc(W, H, s: f32) {
 		delete(perf.detail)
 		gpu := gpu_frame_ms()
 		perf.fps = fmt.aprintf("%d FPS", int(1000 / avg + 0.5)) if n > 0 else fmt.aprint("-- FPS")
-		perf.detail = fmt.aprintf("%.1f ms  ·  GPU %.1f ms", avg, gpu) if gpu > 0 else fmt.aprintf("%.1f ms", avg)
+		perf.detail = fmt.aprintf("%.1f ms  ·  CPU %.1f  ·  GPU %.1f", avg, perf.cpu_ms, gpu) if gpu > 0 else fmt.aprintf("%.1f ms  ·  CPU %.1f", avg, perf.cpu_ms)
 	}
 
 	pw, ph := 190 * s, 92 * s

@@ -2,6 +2,8 @@
 // deferred destruction and screenshots.
 package render
 
+import "wc:base"
+
 import "base:runtime"
 import "core:dynlib"
 import "core:log"
@@ -58,6 +60,7 @@ Frame :: struct {
 }
 
 Renderer :: struct {
+	wait_ns:          u64, // time this frame spent blocked on the GPU or the display (perf overlay: CPU = work - this)
 	vulkan_lib:       dynlib.Library, // libvulkan, opened by load_vulkan_library
 	window:           ^sdl.Window,
 	instance:         vk.Instance,
@@ -159,7 +162,9 @@ vk_check :: proc(res: vk.Result, what: string, loc := #caller_location) {
 // retired. After this, uploads may be staged for the new frame.
 frame_begin :: proc() {
 	f := &r.frames[r.frame_slot]
+	w0 := base.time_ns()
 	vk_check(vk.WaitForFences(r.device, 1, &f.fence, true, max(u64)), "vkWaitForFences")
+	r.wait_ns += base.time_ns() - w0
 	if hooks.capture_finish != nil do hooks.capture_finish(r.frame_slot) // frames a recorder asked for, copied out in this slot
 	process_deletions()
 	f.staging_used = 0
@@ -177,7 +182,9 @@ frame_render :: proc(scene_ubo: Frame_Uniforms, refl_draws, scene_draws, overlay
 		if !kms_ready() do return false
 		r.image_index = kms_next_buffer()
 	} else {
+		w0 := base.time_ns()
 		res := vk.AcquireNextImageKHR(r.device, r.swapchain, max(u64), f.image_available, 0, &r.image_index)
+		r.wait_ns += base.time_ns() - w0
 		if res == .ERROR_OUT_OF_DATE_KHR {
 			r.swapchain_dirty = true
 			return false
@@ -260,7 +267,9 @@ frame_render :: proc(scene_ubo: Frame_Uniforms, refl_draws, scene_draws, overlay
 				sType = .SEMAPHORE_GET_FD_INFO_KHR, semaphore = kms.fence_sem, handleType = {.SYNC_FD},
 			}, &fence_fd), "export the frame's fence")
 		} else {
+			w0 := base.time_ns()
 			vk.WaitForFences(r.device, 1, &f.fence, true, max(u64))
+			r.wait_ns += base.time_ns() - w0
 		}
 		kms_present(r.image_index, fence_fd)
 		r.frame_slot = (r.frame_slot + 1) % MAX_FRAMES
@@ -268,6 +277,8 @@ frame_render :: proc(scene_ubo: Frame_Uniforms, refl_draws, scene_draws, overlay
 		return true
 	}
 
+	w0 := base.time_ns()
+	defer r.wait_ns += base.time_ns() - w0
 	present_res := vk.QueuePresentKHR(r.queue, &vk.PresentInfoKHR {
 		sType              = .PRESENT_INFO_KHR,
 		waitSemaphoreCount = 1,

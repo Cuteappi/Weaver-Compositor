@@ -156,6 +156,7 @@ main :: proc() {
 	typed: [dynamic]Key_Event
 	defer delete(typed)
 	frames := 0
+	cpu_sum: u64 // CPU work of the frames this second (WC_FPS)
 	fps_mark := last
 
 	wl_fd := wl.event_loop_get_fd(comp.loop)
@@ -226,6 +227,7 @@ main :: proc() {
 			continue
 		}
 		dt := clamp(f32(now - last) / 1e9, 0, 0.1) * time_scale
+		r.wait_ns = 0
 		last = now
 
 		scene_handle_window_events()
@@ -251,6 +253,9 @@ main :: proc() {
 			perf_frame()
 			comp_frame_done(u32(now / 1_000_000), scene.build_seq)
 			frame_begin()
+			work := time_ns() - now - r.wait_ns
+			perf_cpu(work) // the frame's own work, without its waits
+			cpu_sum += work
 		} else {
 			// Nothing was shown (minimized, or the swapchain is being rebuilt): no frame
 			// callbacks, so clients stop drawing too, and no spinning. Wait a little.
@@ -259,8 +264,8 @@ main :: proc() {
 
 		frames += 1
 		if now - fps_mark >= 1_000_000_000 {
-			if os.get_env("WC_FPS", context.temp_allocator) != "" do log.infof("%d fps (t=%.2f) cur=%d flying=%v eye=%v", frames, elapsed, scene.current, scene.camera.flying, scene.camera.eye)
-			frames, fps_mark = 0, now
+			if os.get_env("WC_FPS", context.temp_allocator) != "" do log.infof("%d fps, cpu %.2f ms (t=%.2f) cur=%d flying=%v eye=%v", frames, f64(cpu_sum) / 1e6 / f64(max(frames, 1)), elapsed, scene.current, scene.camera.flying, scene.camera.eye)
+			frames, fps_mark, cpu_sum = 0, now, 0
 		}
 		free_all(context.temp_allocator)
 	}
