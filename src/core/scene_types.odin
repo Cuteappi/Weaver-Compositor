@@ -50,6 +50,8 @@ Tile :: struct {
 	hold:       f32,     // seconds still to wait before it slides in (sent from another workspace)
 	enter:      Vec2,    // where it slides in from: an offset off the screen's edge (px)
 	natural:    bool,    // floating at the size the client picks: placed once it maps
+	mapped:     bool,    // has shown a picture (its hints are re-read then: window_wants_float)
+	prompt:     bool,    // a password / authentication prompt: keeps the keyboard while open
 }
 
 // A closed window's last picture, kept (textures retained) while it animates out.

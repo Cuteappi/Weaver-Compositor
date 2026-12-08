@@ -399,7 +399,7 @@ the frame rate.
 | `MOD+[` / `MOD+]` | shrink / grow the master (first split) |
 | `MOD+Shift+Enter` | make the focused window the master |
 | `MOD+F` / `MOD+Shift+F` | fullscreen / maximize |
-| `MOD+V` | toggle floating (dialogs and fixed-size windows float by themselves) |
+| `MOD+V` | toggle floating (dialogs, fixed-size windows and password prompts float by themselves, centred; a prompt keeps the keyboard until it closes) |
 | `MOD+left drag` / `MOD+right drag` on a window | move (drop on a tile to swap) / resize |
 | `Super+Space` (or `MOD+D`) | the drawer launcher (apps you install while WC runs show up in it within two seconds) |
 | click a window | focus it |

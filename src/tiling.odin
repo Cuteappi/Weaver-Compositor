@@ -8,6 +8,10 @@
 // from then on the windows are drawn flat, in exact output pixels.
 package wc
 
+import "core:strings"
+
+import "core:log"
+
 import "core:fmt"
 import "core:os"
 import "wc:core"
@@ -157,6 +161,27 @@ tiling_focus_window :: proc(w: Window) {
 // the pointer becomes the active one. It is not raised (a floating window comes to the
 // front on click), and nothing changes while a button is held, a menu is open, or a
 // window or a drag-and-drop is being dragged.
+// Should a new window float rather than tile? Dialogs (they name a parent window), windows
+// of a fixed size (min = max: a GTK window that cannot be resized), and password and
+// authentication prompts. GTK only sends the size hints (and often the parent) with its
+// first frame, after the initial commit where the tile is made, so this is asked again
+// when the window first maps.
+window_wants_float :: proc(w: Window) -> bool {
+	h := window_hints(w)
+	return h.parent != {} || (h.min_size != {} && h.min_size == h.max_size) || window_is_prompt(w)
+}
+
+// The keyring's unlock prompt (gcr-prompter, which Electron apps such as VSCodium and T3
+// Code trigger at startup when the keyring is locked), pinentry (GnuPG), polkit agents,
+// ssh askpass. They float, centred, and keep the keyboard until they close.
+window_is_prompt :: proc(w: Window) -> bool {
+	id := strings.to_lower(window_app_id(w), context.temp_allocator)
+	for p in ([]string{"gcr-prompter", "gcr4-prompter", "pinentry", "polkit", "askpass", "systemprompter"}) {
+		if strings.contains(id, p) do return true
+	}
+	return false
+}
+
 tiling_hover_window :: proc(w: Window) {
 	@(static) mode := -1
 	if mode < 0 do mode = 0 if os.get_env("WC_FOCUS", context.temp_allocator) == "click" else 1
@@ -164,6 +189,9 @@ tiling_hover_window :: proc(w: Window) {
 	if len(comp.seat.buttons) > 0 || len(comp.seat.popup_grabs) > 0 do return
 	ws, i := workspace_of(w)
 	if ws == nil || !is_current(ws) || i == ws.screen.focused do return
+	// a password prompt keeps the keyboard: the pointer resting on the app behind it must not
+	// send the password there
+	if f := ws.screen.focused; f >= 0 && f < len(ws.screen.tiles) && ws.screen.tiles[f].prompt do return
 	focus_tile(ws, i, raise = false)
 }
 
@@ -316,11 +344,26 @@ scene_handle_window_events :: proc() {
 			if target < 0 do target = 0
 			// dialogs (a parent) and fixed-size windows float, and whatever the script says
 			h := window_hints(ev.window)
-			float := h.parent != {} || (h.min_size != {} && h.min_size == h.max_size) || script_float
+			float := window_wants_float(ev.window) || script_float
+			log.debugf("window created: app_id %q title %q parent %v min %v max %v -> %s", window_app_id(ev.window), window_title(ev.window), h.parent != {}, h.min_size, h.max_size, "float" if float else "tile")
 			tile_add(&scene.workspaces[target], ev.window, float)
 			if target != scene.current do scene_go_to(target)
 		case .Mapped:
-			if ws, i := workspace_of(ev.window); ws != nil do tile_place_natural(ws, &ws.screen.tiles[i])
+			if ws, i := workspace_of(ev.window); ws != nil {
+				t := &ws.screen.tiles[i]
+				if !t.mapped {
+					t.mapped = true
+					t.prompt = window_is_prompt(ev.window)
+					// its first frame: the hints GTK sends only now (fixed size, a parent) can
+					// make it float, centred at the size it drew
+					if !t.floating && window_wants_float(ev.window) {
+						t.floating, t.natural = true, true
+						t.float_rect = default_float_rect(ev.window, ws)
+					}
+					if t.prompt do focus_tile(ws, i) // on top, with the keyboard
+				}
+				tile_place_natural(ws, t)
+			}
 			if ws, i := workspace_of(ev.window); ws != nil && i == ws.screen.focused && is_current(ws) {
 				seat_focus_window(ev.window)
 			}
