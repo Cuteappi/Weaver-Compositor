@@ -14,6 +14,8 @@
 //     commits apply in order.
 package wc
 
+import "wc:base"
+
 import "core:log"
 import "core:sys/linux"
 import "packages:wl"
@@ -141,7 +143,7 @@ surface_synchronized :: proc(s: ^Surface) -> bool {
 
 // wl_surface.commit
 surface_commit :: proc "c" (client: ^wl.Client, resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	s := surface_from(resource)
 	if !syncobj_commit_check(s) do return
 
@@ -220,7 +222,7 @@ surface_flush_queue :: proc(s: ^Surface) {
 
 @(private = "file")
 fence_signalled :: proc "c" (fd: i32, mask: u32, data: rawptr) -> i32 {
-	context = g_context
+	context = base.g_context
 	s := (^Surface)(data)
 	head := s.queue[0]
 	wl.event_source_remove(head.waiter)

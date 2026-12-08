@@ -13,6 +13,8 @@
 // data moves through receive like a paste.
 package wc
 
+import "wc:base"
+
 import "core:strings"
 import "core:sys/posix"
 import "core:thread"
@@ -198,7 +200,7 @@ new_offer :: proc(dev: ^Data_Device, src: ^Data_Source) -> ^Data_Offer {
 
 @(private = "file")
 offer_receive :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, mime_type: cstring, fd: i32) {
-	context = g_context
+	context = base.g_context
 	o := (^Data_Offer)(wl.resource_get_user_data(resource))
 	if o != nil && o.source != nil && o.source.resource == nil {
 		internal_source_send(o.source, fd) // ours: we write the bytes ourselves
@@ -214,7 +216,7 @@ offer_receive :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, mime_type
 
 @(private = "file")
 offer_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	o := (^Data_Offer)(wl.resource_get_user_data(resource))
 	if o == nil do return
 	if comp.drag != nil && comp.drag.offer == o do comp.drag.offer = nil
@@ -255,7 +257,7 @@ offer_accept :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, serial: u3
 
 @(private = "file")
 offer_set_actions :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, actions: u32, preferred: u32) {
-	context = g_context
+	context = base.g_context
 	o := (^Data_Offer)(wl.resource_get_user_data(resource))
 	if o == nil do return
 	ALL :: DND_COPY | DND_MOVE | DND_ASK
@@ -319,7 +321,7 @@ primary_offer_impl := wl.Zwp_Primary_Selection_Offer_V1_Requests {
 
 @(private = "file")
 source_offer :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, mime_type: cstring) {
-	context = g_context
+	context = base.g_context
 	s := (^Data_Source)(wl.resource_get_user_data(resource))
 	if s == nil || len(s.mimes) >= 64 do return
 	append(&s.mimes, strings.clone_to_cstring(string(mime_type)))
@@ -327,7 +329,7 @@ source_offer :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, mime_type:
 
 @(private = "file")
 source_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	s := (^Data_Source)(wl.resource_get_user_data(resource))
 	if s == nil do return
 	if comp.drag != nil && comp.drag.source == s do drag_end(cancelled = false) // nobody left to tell
@@ -384,7 +386,7 @@ create_source :: proc(client: ^wl.Client, manager: ^wl.Resource, id: u32, kind: 
 
 @(private = "file")
 device_set_selection :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, source: ^wl.Resource, serial: u32) {
-	context = g_context
+	context = base.g_context
 	dev := (^Data_Device)(wl.resource_get_user_data(resource))
 	if dev == nil do return
 	// Only the client with keyboard focus may set the selection (no clipboard sniping).
@@ -411,7 +413,7 @@ device_set_selection :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, so
 
 @(private = "file")
 device_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	dev := (^Data_Device)(wl.resource_get_user_data(resource))
 	if dev == nil do return
 	for x, i in comp.data_devices {
@@ -457,11 +459,11 @@ get_device :: proc(client: ^wl.Client, manager: ^wl.Resource, id: u32, kind: Sel
 @(private = "file")
 manager_impl := wl.Wl_Data_Device_Manager_Requests {
 	create_data_source = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-		context = g_context
+		context = base.g_context
 		create_source(client, resource, id, .Clipboard)
 	},
 	get_data_device = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, seat: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		get_device(client, resource, id, .Clipboard)
 	},
 	release = req_destroy,
@@ -470,11 +472,11 @@ manager_impl := wl.Wl_Data_Device_Manager_Requests {
 @(private = "file")
 primary_manager_impl := wl.Zwp_Primary_Selection_Device_Manager_V1_Requests {
 	create_source = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-		context = g_context
+		context = base.g_context
 		create_source(client, resource, id, .Primary)
 	},
 	get_device = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, seat: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		get_device(client, resource, id, .Primary)
 	},
 	destroy = req_destroy,
@@ -498,7 +500,7 @@ bind_primary_selection_manager :: proc "c" (client: ^wl.Client, data: rawptr, ve
 
 @(private = "file")
 device_start_drag :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, source, origin, icon: ^wl.Resource, serial: u32) {
-	context = g_context
+	context = base.g_context
 	seat := &comp.seat
 	src := (^Data_Source)(wl.resource_get_user_data(source)) if source != nil else nil
 	if src != nil && src.used {

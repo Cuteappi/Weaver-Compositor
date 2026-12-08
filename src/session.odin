@@ -12,6 +12,8 @@
 // graphics mode with its keyboard off, so typed keys do not reach the shell underneath.
 package wc
 
+import "wc:base"
+
 import "core:c"
 import "core:log"
 import "core:strings"
@@ -30,7 +32,7 @@ session: Session
 @(private = "file")
 listener := libseat.Seat_Listener {
 	enable_seat = proc "c" (seat: ^libseat.Seat, userdata: rawptr) {
-		context = g_context
+		context = base.g_context
 		was := session.active
 		session.active = true
 		if !was && session.ok {
@@ -40,7 +42,7 @@ listener := libseat.Seat_Listener {
 		}
 	},
 	disable_seat = proc "c" (seat: ^libseat.Seat, userdata: rawptr) {
-		context = g_context
+		context = base.g_context
 		session.active = false
 		log.info("seat disabled: another VT is in the foreground")
 		kms_pause()

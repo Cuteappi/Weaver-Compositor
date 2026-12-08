@@ -2,6 +2,8 @@
 // deferred destruction and screenshots.
 package wc
 
+import "wc:base"
+
 import "base:runtime"
 import "core:dynlib"
 import "core:log"
@@ -165,7 +167,7 @@ debug_callback :: proc "system" (
 	data: ^vk.DebugUtilsMessengerCallbackDataEXT,
 	user: rawptr,
 ) -> b32 {
-	context = g_context
+	context = base.g_context
 	if .ERROR in severity {
 		log.errorf("[vulkan] %s", data.pMessage)
 	} else if .WARNING in severity {

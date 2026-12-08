@@ -19,6 +19,8 @@
 // which owns the clipboard (comp_data.odin data_set_compositor_selection).
 package wc
 
+import "wc:base"
+
 import "core:c"
 import "core:fmt"
 import "core:log"
@@ -231,7 +233,7 @@ shot_save :: proc(bgra: []u8, w, h: u32) {
 	t := thread.create_and_start_with_poly_data(job, proc(job: ^Job) {
 		png: [dynamic]u8
 		write :: proc "c" (ctx: rawptr, data: rawptr, size: c.int) {
-			context = g_context
+			context = base.g_context
 			out := (^[dynamic]u8)(ctx)
 			append(out, ..(cast([^]u8)data)[:size])
 		}

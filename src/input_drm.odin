@@ -8,6 +8,8 @@
 // everything (keybinds, the scene, the Wayland seat).
 package wc
 
+import "wc:base"
+
 import "core:c"
 import "core:log"
 import "core:os"
@@ -50,12 +52,12 @@ input_drm: Input_Drm
 interface := li.Interface {
 	// libinput asks for device nodes as it finds them: the seat opens them for us
 	open_restricted = proc "c" (path: cstring, flags: c.int, user_data: rawptr) -> c.int {
-		context = g_context
+		context = base.g_context
 		fd, ok := session_open_device(string(path), transmute(linux.Open_Flags)u32(flags) + {.CLOEXEC})
 		return c.int(fd) if ok else -c.int(linux.Errno.EACCES)
 	},
 	close_restricted = proc "c" (fd: c.int, user_data: rawptr) {
-		context = g_context
+		context = base.g_context
 		session_close_device(linux.Fd(fd))
 	},
 }
@@ -305,7 +307,7 @@ keycode_of :: proc(code: u32, sc: sdl.Scancode) -> sdl.Keycode {
 }
 
 mod_state :: proc() -> sdl.Keymod {
-	return input_drm.mods if backend == .Drm else sdl.GetModState()
+	return input_drm.mods if base.backend == .Drm else sdl.GetModState()
 }
 
 // Linux evdev key codes -> SDL scancodes (USB HID usages), for the keys a desktop uses.

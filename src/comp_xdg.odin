@@ -2,6 +2,8 @@
 // the engine uses to refer to toplevels.
 package wc
 
+import "wc:base"
+
 import "core:strings"
 import "packages:wl"
 
@@ -129,13 +131,13 @@ positioner_from :: proc "contextless" (resource: ^wl.Resource) -> ^Positioner {
 
 @(private = "file")
 positioner_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	free(positioner_from(resource))
 }
 
 @(private = "file")
 wm_base_create_positioner :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-	context = g_context
+	context = base.g_context
 	res := wl.resource_create(client, &wl.xdg_positioner_interface, wl.resource_get_version(resource), id)
 	if res == nil { wl.client_post_no_memory(client); return }
 	wl.resource_set_implementation(res, &positioner_impl, new(Positioner), positioner_destroyed)
@@ -310,7 +312,7 @@ xdg_from :: proc "contextless" (resource: ^wl.Resource) -> ^Xdg_Surface {
 
 @(private = "file")
 wm_base_get_xdg_surface :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, surface: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	s := surface_from(surface)
 	if s.role != .None && s.role != .Toplevel && s.role != .Popup {
 		wl.post_error(resource, u32(wl.Xdg_Wm_Base_Error.Role), "surface already has another role")
@@ -331,7 +333,7 @@ wm_base_get_xdg_surface :: proc "c" (client: ^wl.Client, resource: ^wl.Resource,
 
 @(private = "file")
 xdg_surface_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	x := xdg_from(resource)
 	if (x.toplevel != nil || x.popup != nil) && !wl.client_is_dying(wl.resource_get_client(resource)) {
 		wl.post_error(resource, u32(wl.Xdg_Surface_Error.Defunct_Role_Object), "xdg_surface destroyed before its role object")
@@ -359,7 +361,7 @@ xdg_surface_set_window_geometry :: proc "c" (client: ^wl.Client, resource: ^wl.R
 
 @(private = "file")
 xdg_surface_ack_configure :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, serial: u32) {
-	context = g_context
+	context = base.g_context
 	x := xdg_from(resource)
 	if x.toplevel == nil && x.popup == nil {
 		wl.post_error(resource, u32(wl.Xdg_Surface_Error.Not_Constructed), "ack_configure on an xdg_surface without a role")
@@ -438,11 +440,11 @@ toplevel_impl := wl.Xdg_Toplevel_Requests {
 	set_app_id       = toplevel_set_app_id,
 	show_window_menu = proc "c" (client: ^wl.Client, resource: ^wl.Resource, seat: ^wl.Resource, serial: u32, x, y: i32) {},
 	move             = proc "c" (client: ^wl.Client, resource: ^wl.Resource, seat: ^wl.Resource, serial: u32) {
-		context = g_context
+		context = base.g_context
 		push_window_event(.Request_Move, toplevel_from(resource).window)
 	},
 	resize           = proc "c" (client: ^wl.Client, resource: ^wl.Resource, seat: ^wl.Resource, serial: u32, edges: u32) {
-		context = g_context
+		context = base.g_context
 		t := toplevel_from(resource)
 		t.resize_edges = edges
 		push_window_event(.Request_Resize, t.window)
@@ -466,7 +468,7 @@ toplevel_from :: proc "contextless" (resource: ^wl.Resource) -> ^Toplevel {
 
 @(private = "file")
 xdg_surface_get_toplevel :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-	context = g_context
+	context = base.g_context
 	x := xdg_from(resource)
 	if x.surface == nil || x.toplevel != nil || x.popup != nil || x.surface.role != .None && x.surface.role != .Toplevel {
 		wl.post_error(resource, u32(wl.Xdg_Wm_Base_Error.Role), "surface already has a role")
@@ -485,7 +487,7 @@ xdg_surface_get_toplevel :: proc "c" (client: ^wl.Client, resource: ^wl.Resource
 
 @(private = "file")
 toplevel_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	t := toplevel_from(resource)
 	scene_window_closing(t.window) // keeps the last picture for the close animation
 	seat_toplevel_destroyed(t) // focus may sit on its surface, which can outlive the role
@@ -504,7 +506,7 @@ toplevel_destroyed :: proc "c" (resource: ^wl.Resource) {
 
 @(private = "file")
 toplevel_set_title :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, title: cstring) {
-	context = g_context
+	context = base.g_context
 	t := toplevel_from(resource)
 	delete(t.title)
 	t.title = strings.clone_from_cstring(title)
@@ -513,7 +515,7 @@ toplevel_set_title :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, titl
 
 @(private = "file")
 toplevel_set_app_id :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, app_id: cstring) {
-	context = g_context
+	context = base.g_context
 	t := toplevel_from(resource)
 	delete(t.app_id)
 	t.app_id = strings.clone_from_cstring(app_id)
@@ -523,7 +525,7 @@ toplevel_set_app_id :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, app
 // window_set_state. The spec requires a configure in reply either way.
 @(private = "file")
 toplevel_request :: proc "contextless" (resource: ^wl.Resource, kind: Window_Event_Kind, on: bool) {
-	context = g_context
+	context = base.g_context
 	t := toplevel_from(resource)
 	if kind == .Request_Fullscreen do t.want_fullscreen = on
 	else do t.want_maximized = on
@@ -563,7 +565,7 @@ popup_impl := wl.Xdg_Popup_Requests {
 
 @(private = "file")
 xdg_surface_get_popup :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, parent: ^wl.Resource, positioner: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	x := xdg_from(resource)
 	if x.surface == nil || x.toplevel != nil || x.popup != nil || x.surface.role != .None && x.surface.role != .Popup {
 		wl.post_error(resource, u32(wl.Xdg_Wm_Base_Error.Role), "surface already has a role")
@@ -602,7 +604,7 @@ popup_from :: proc "contextless" (resource: ^wl.Resource) -> ^Popup {
 
 @(private = "file")
 popup_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	p := popup_from(resource)
 	if p.grabbed && !seat_popup_is_topmost(p) && !wl.client_is_dying(wl.resource_get_client(resource)) {
 		wl.post_error(resource, u32(wl.Xdg_Wm_Base_Error.Not_The_Topmost_Popup), "a grabbing popup must be destroyed after the popups above it")
@@ -633,7 +635,7 @@ popup_send_configure :: proc(p: ^Popup) {
 
 @(private = "file")
 popup_grab :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, seat: ^wl.Resource, serial: u32) {
-	context = g_context
+	context = base.g_context
 	p := popup_from(resource)
 	if p.grabbed do return
 	if p.xdg != nil && p.xdg.surface != nil && p.xdg.surface.has_buffer {
@@ -664,7 +666,7 @@ layer_popup_attach :: proc(l: ^Layer_Surface, popup_res: ^wl.Resource) {
 
 @(private = "file")
 popup_reposition :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, positioner: ^wl.Resource, token: u32) {
-	context = g_context
+	context = base.g_context
 	p := popup_from(resource)
 	pos := positioner_from(positioner)
 	if !pos.has_size || !pos.has_anchor_rect {
@@ -706,7 +708,7 @@ decoration_impl := wl.Zxdg_Toplevel_Decoration_V1_Requests {
 
 @(private = "file")
 decoration_send :: proc "contextless" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	t := cast(^Toplevel)wl.resource_get_user_data(resource)
 	wl.zxdg_toplevel_decoration_v1_send_configure(resource, u32(wl.Zxdg_Toplevel_Decoration_V1_Mode.Server_Side))
 	if t != nil && t.xdg != nil && t.xdg.initial_commit do xdg_surface_send_configure(t.xdg)

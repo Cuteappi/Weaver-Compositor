@@ -4,6 +4,8 @@
 //   wp_cursor_shape_v1     clients name a cursor ("text", "pointer"...) instead of drawing it
 package wc
 
+import "wc:base"
+
 import "core:fmt"
 import "core:strings"
 import "packages:wl"
@@ -75,7 +77,7 @@ surface_apply_viewport :: proc(s: ^Surface) {
 viewporter_impl := wl.Wp_Viewporter_Requests {
 	destroy = req_destroy,
 	get_viewport = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, surface: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		s := surface_from(surface)
 		if s.viewport != nil {
 			wl.post_error(resource, u32(wl.Wp_Viewporter_Error.Viewport_Exists), "surface already has a viewport")
@@ -105,7 +107,7 @@ fractional_impl := wl.Wp_Fractional_Scale_V1_Requests {
 fractional_manager_impl := wl.Wp_Fractional_Scale_Manager_V1_Requests {
 	destroy = req_destroy,
 	get_fractional_scale = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, surface: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		s := surface_from(surface)
 		if s.fractional != nil {
 			wl.post_error(resource, u32(wl.Wp_Fractional_Scale_Manager_V1_Error.Fractional_Scale_Exists), "surface already has a fractional scale object")
@@ -127,7 +129,7 @@ fractional_manager_impl := wl.Wp_Fractional_Scale_Manager_V1_Requests {
 cursor_device_impl := wl.Wp_Cursor_Shape_Device_V1_Requests {
 	destroy = req_destroy,
 	set_shape = proc "c" (client: ^wl.Client, resource: ^wl.Resource, serial: u32, shape: u32) {
-		context = g_context
+		context = base.g_context
 		seat := &comp.seat
 		// only the client the pointer is over may change the cursor
 		if seat.pointer_focus == nil || seat.pointer_focus.client != client do return
@@ -186,7 +188,7 @@ token_impl := wl.Xdg_Activation_Token_V1_Requests {
 	set_app_id  = proc "c" (client: ^wl.Client, resource: ^wl.Resource, app_id: cstring) {},
 	set_surface = proc "c" (client: ^wl.Client, resource: ^wl.Resource, surface: ^wl.Resource) {},
 	commit = proc "c" (client: ^wl.Client, resource: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		focus := comp.seat.keyboard_focus
 		token := fmt.aprintf("wc-%d-%d", time_ns(), len(activation_tokens))
 		wl.xdg_activation_token_v1_send_done(resource, strings.clone_to_cstring(token, context.temp_allocator))
@@ -212,7 +214,7 @@ activation_impl := wl.Xdg_Activation_V1_Requests {
 		wl.resource_set_implementation(res, &token_impl, nil, nil)
 	},
 	activate = proc "c" (client: ^wl.Client, resource: ^wl.Resource, token: cstring, surface: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		valid := false
 		for t, i in activation_tokens {
 			if t == string(token) {

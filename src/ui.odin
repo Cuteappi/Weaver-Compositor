@@ -4,6 +4,8 @@
 // of the 3D "wallpaper" and the windows.
 package wc
 
+import "wc:base"
+
 import "wc:core"
 
 import "core:fmt"
@@ -305,9 +307,9 @@ crosshair :: proc() {
 cursor :: proc() {
 	seat := &comp.seat
 	cs := seat.cursor_surface
-	if backend == .Drm && seat.pointer_focus == nil || seat.pointer_focus != nil && !seat.cursor_hidden && (cs == nil || !cs.has_buffer) {
+	if base.backend == .Drm && seat.pointer_focus == nil || seat.pointer_focus != nil && !seat.cursor_hidden && (cs == nil || !cs.has_buffer) {
 		// on a VT nobody else draws one: ours, from the XCursor theme (xcursor.odin)
-		if backend != .Drm || input.scripted do return
+		if base.backend != .Drm || input.scripted do return
 		c := xcursor_get(cursor_wanted_shape())
 		x := math.round(input.mouse.x - c.hot.x)
 		y := math.round(input.mouse.y - c.hot.y)

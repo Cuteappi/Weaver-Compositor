@@ -9,6 +9,8 @@
 // sync). wl_buffer.release is sent once the GPU has finished every frame that sampled it.
 package wc
 
+import "wc:base"
+
 import "core:log"
 import "core:os"
 import "core:sys/linux"
@@ -44,7 +46,7 @@ dmabuf_buffer_get :: proc "contextless" (res: ^wl.Resource) -> ^Dmabuf_Buffer {
 
 @(private = "file")
 dmabuf_buffer_destroyed :: proc "c" (res: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	b := (^Dmabuf_Buffer)(wl.resource_get_user_data(res))
 	texture_release(b.texture) // surfaces still showing it hold their own reference
 	linux.close(linux.Fd(b.fd))
@@ -133,7 +135,7 @@ params_create_buffer :: proc(client: ^wl.Client, resource: ^wl.Resource, id: u32
 params_impl := wl.Zwp_Linux_Buffer_Params_V1_Requests {
 	destroy = req_destroy,
 	add = proc "c" (client: ^wl.Client, resource: ^wl.Resource, fd: i32, plane_idx, offset, stride, modifier_hi, modifier_lo: u32) {
-		context = g_context
+		context = base.g_context
 		p := (^Dmabuf_Params)(wl.resource_get_user_data(resource))
 		modifier := u64(modifier_hi) << 32 | u64(modifier_lo)
 		code, msg := Params_Error(0), cstring("")
@@ -153,7 +155,7 @@ params_impl := wl.Zwp_Linux_Buffer_Params_V1_Requests {
 		wl.post_error(resource, u32(code), msg)
 	},
 	create = proc "c" (client: ^wl.Client, resource: ^wl.Resource, width, height: i32, format, flags: u32) {
-		context = g_context
+		context = base.g_context
 		buffer, failed := params_create_buffer(client, resource, 0, width, height, format, flags)
 		if buffer != nil {
 			wl.zwp_linux_buffer_params_v1_send_created(resource, buffer)
@@ -162,7 +164,7 @@ params_impl := wl.Zwp_Linux_Buffer_Params_V1_Requests {
 		}
 	},
 	create_immed = proc "c" (client: ^wl.Client, resource: ^wl.Resource, buffer_id: u32, width, height: i32, format, flags: u32) {
-		context = g_context
+		context = base.g_context
 		_, failed := params_create_buffer(client, resource, buffer_id, width, height, format, flags)
 		if failed do wl.post_error(resource, u32(Params_Error.Invalid_Wl_Buffer), "importing the dma-buf failed")
 	},
@@ -231,22 +233,22 @@ send_feedback :: proc(client: ^wl.Client, resource: ^wl.Resource, id: u32) {
 dmabuf_impl := wl.Zwp_Linux_Dmabuf_V1_Requests {
 	destroy = req_destroy,
 	create_params = proc "c" (client: ^wl.Client, resource: ^wl.Resource, params_id: u32) {
-		context = g_context
+		context = base.g_context
 		res := wl.resource_create(client, &wl.zwp_linux_buffer_params_v1_interface, wl.resource_get_version(resource), params_id)
 		if res == nil { wl.client_post_no_memory(client); return }
 		wl.resource_set_implementation(res, &params_impl, new(Dmabuf_Params), proc "c" (r: ^wl.Resource) {
-			context = g_context
+			context = base.g_context
 			p := (^Dmabuf_Params)(wl.resource_get_user_data(r))
 			params_close(p)
 			free(p)
 		})
 	},
 	get_default_feedback = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-		context = g_context
+		context = base.g_context
 		send_feedback(client, resource, id)
 	},
 	get_surface_feedback = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, surface: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		send_feedback(client, resource, id) // one GPU, one output: same as the default
 	},
 }
@@ -297,7 +299,7 @@ Syncobj_Error :: wl.Wp_Linux_Drm_Syncobj_Surface_V1_Error
 syncobj_surface_impl := wl.Wp_Linux_Drm_Syncobj_Surface_V1_Requests {
 	destroy = req_destroy,
 	set_acquire_point = proc "c" (client: ^wl.Client, resource: ^wl.Resource, timeline: ^wl.Resource, point_hi, point_lo: u32) {
-		context = g_context
+		context = base.g_context
 		so := (^Syncobj_Surface)(wl.resource_get_user_data(resource))
 		if so.surface == nil {
 			wl.post_error(resource, u32(Syncobj_Error.No_Surface), "the wl_surface was destroyed")
@@ -306,7 +308,7 @@ syncobj_surface_impl := wl.Wp_Linux_Drm_Syncobj_Surface_V1_Requests {
 		sync_point_set(&so.acquire, (^Syncobj_Timeline)(wl.resource_get_user_data(timeline)), u64(point_hi) << 32 | u64(point_lo))
 	},
 	set_release_point = proc "c" (client: ^wl.Client, resource: ^wl.Resource, timeline: ^wl.Resource, point_hi, point_lo: u32) {
-		context = g_context
+		context = base.g_context
 		so := (^Syncobj_Surface)(wl.resource_get_user_data(resource))
 		if so.surface == nil {
 			wl.post_error(resource, u32(Syncobj_Error.No_Surface), "the wl_surface was destroyed")
@@ -325,7 +327,7 @@ timeline_impl := wl.Wp_Linux_Drm_Syncobj_Timeline_V1_Requests {
 syncobj_manager_impl := wl.Wp_Linux_Drm_Syncobj_Manager_V1_Requests {
 	destroy = req_destroy,
 	get_surface = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, surface: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		s := surface_from(surface)
 		if s.syncobj != nil {
 			wl.post_error(resource, u32(wl.Wp_Linux_Drm_Syncobj_Manager_V1_Error.Surface_Exists), "the surface already has a syncobj object")
@@ -337,7 +339,7 @@ syncobj_manager_impl := wl.Wp_Linux_Drm_Syncobj_Manager_V1_Requests {
 		so^ = {resource = res, surface = s}
 		s.syncobj = so
 		wl.resource_set_implementation(res, &syncobj_surface_impl, so, proc "c" (r: ^wl.Resource) {
-			context = g_context
+			context = base.g_context
 			so := (^Syncobj_Surface)(wl.resource_get_user_data(r))
 			if so.surface != nil do so.surface.syncobj = nil
 			sync_point_clear(&so.acquire)
@@ -346,7 +348,7 @@ syncobj_manager_impl := wl.Wp_Linux_Drm_Syncobj_Manager_V1_Requests {
 		})
 	},
 	import_timeline = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, fd: i32) {
-		context = g_context
+		context = base.g_context
 		handle := syncobj_import(fd)
 		linux.close(linux.Fd(fd))
 		if handle == 0 {
@@ -362,7 +364,7 @@ syncobj_manager_impl := wl.Wp_Linux_Drm_Syncobj_Manager_V1_Requests {
 		t := new(Syncobj_Timeline)
 		t^ = {handle = handle, refs = 1}
 		wl.resource_set_implementation(res, &timeline_impl, t, proc "c" (r: ^wl.Resource) {
-			context = g_context
+			context = base.g_context
 			timeline_unref((^Syncobj_Timeline)(wl.resource_get_user_data(r)))
 		})
 	},
@@ -503,7 +505,7 @@ dmabuf_protocol_init :: proc() {
 		return
 	}
 	wl.global_create(comp.display, &wl.zwp_linux_dmabuf_v1_interface, 4, nil, proc "c" (client: ^wl.Client, data: rawptr, version: u32, id: u32) {
-		context = g_context
+		context = base.g_context
 		res := wl.resource_create(client, &wl.zwp_linux_dmabuf_v1_interface, i32(version), id)
 		if res == nil { wl.client_post_no_memory(client); return }
 		wl.resource_set_implementation(res, &dmabuf_impl, nil, nil)

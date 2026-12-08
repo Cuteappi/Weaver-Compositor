@@ -4,3 +4,4 @@ packages/wl/gen_*.odin
 packaging/arch/src/
 packaging/arch/pkg/
 packaging/arch/*.pkg.tar.*
+/build_wc

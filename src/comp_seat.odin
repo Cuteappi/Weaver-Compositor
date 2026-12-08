@@ -5,6 +5,8 @@
 // enter/leave, serials, grabs) happens here.
 package wc
 
+import "wc:base"
+
 import "core:log"
 import "core:os"
 import "core:strconv"
@@ -141,11 +143,11 @@ remove_resource :: proc(list: ^[dynamic]^wl.Resource, res: ^wl.Resource) {
 
 @(private = "file")
 seat_get_pointer :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-	context = g_context
+	context = base.g_context
 	res := wl.resource_create(client, &wl.wl_pointer_interface, wl.resource_get_version(resource), id)
 	if res == nil { wl.client_post_no_memory(client); return }
 	wl.resource_set_implementation(res, &pointer_impl, nil, proc "c" (r: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		remove_resource(&comp.seat.pointers, r)
 	})
 	append(&comp.seat.pointers, res)
@@ -153,12 +155,12 @@ seat_get_pointer :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u3
 
 @(private = "file")
 seat_get_keyboard :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-	context = g_context
+	context = base.g_context
 	seat := &comp.seat
 	res := wl.resource_create(client, &wl.wl_keyboard_interface, wl.resource_get_version(resource), id)
 	if res == nil { wl.client_post_no_memory(client); return }
 	wl.resource_set_implementation(res, &keyboard_impl, nil, proc "c" (r: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		remove_resource(&comp.seat.keyboards, r)
 	})
 	append(&seat.keyboards, res)
@@ -183,7 +185,7 @@ seat_get_touch :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32)
 
 @(private = "file")
 pointer_set_cursor :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, serial: u32, surface: ^wl.Resource, hotspot_x, hotspot_y: i32) {
-	context = g_context
+	context = base.g_context
 	seat := &comp.seat
 	if seat.pointer_focus == nil || seat.pointer_focus.client != client do return
 	s := surface_from(surface)

@@ -12,6 +12,8 @@
 // The API only exposes integer ids (workspace numbers, hotspot ids), never pointers.
 package wc
 
+import "wc:base"
+
 import "wc:core"
 
 import "base:runtime"
@@ -22,7 +24,6 @@ import "core:log"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
-import "core:sys/linux"
 import lua "vendor:lua/5.4"
 import sdl "vendor:sdl3"
 
@@ -125,20 +126,6 @@ script_default_path :: proc() -> string {
 		if os.exists(path) do return strings.clone(path)
 	}
 	return strings.clone("/usr/share/weaver/desktop.lua")
-}
-
-// A path relative to the directory the binary is in (temp-allocated): the source tree
-// (build/wc -> ../assets/...) or an install (/usr/bin/weaver -> ../share/weaver/...).
-// The binary's real path, since argv[0] is just the name when it was found through PATH.
-data_file :: proc(rel: string) -> string {
-	context.allocator = context.temp_allocator
-	exe_dir := filepath.dir(os.args[0])
-	buf: [4096]u8
-	if n, err := linux.readlink("/proc/self/exe", buf[:]); err == .NONE && n > 0 {
-		exe_dir = filepath.dir(string(buf[:n]))
-	}
-	path, _ := filepath.join({exe_dir, rel}, context.temp_allocator)
-	return path
 }
 
 script_init :: proc() {
@@ -336,7 +323,7 @@ API := [?]API_Entry {
 // wc.layout("floating" [, n]) sets it, for workspace n (1-based) or the current one.
 @(private = "file")
 api_layout :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	n := int(lua.L_optinteger(L, 2, lua.Integer(scene.current + 1)))
 	if n < 1 || n > len(scene.workspaces) {
 		lua.pushnil(L)
@@ -378,7 +365,7 @@ arg_hotspot :: proc "contextless" (L: ^lua.State, i: c.int) -> ^Hotspot {
 
 @(private = "file")
 api_log :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	parts := make([dynamic]string, context.temp_allocator)
 	for i in 1 ..= lua.gettop(L) {
 		n: c.size_t
@@ -398,7 +385,7 @@ api_time :: proc "c" (L: ^lua.State) -> c.int {
 
 @(private = "file")
 api_clock :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	lua.pushstring(L, strings.clone_to_cstring(local_time_string("%H:%M:%S"), context.temp_allocator))
 	return 1
 }
@@ -417,7 +404,7 @@ api_workspaces :: proc "c" (L: ^lua.State) -> c.int {
 
 @(private = "file")
 api_go :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	n := int(lua.L_checkinteger(L, 1))
 	for n > len(scene.workspaces) && workspace_create() >= 0 {}
 	if n >= 0 && n <= len(scene.workspaces) do scene_go_to(n - 1)
@@ -426,7 +413,7 @@ api_go :: proc "c" (L: ^lua.State) -> c.int {
 
 @(private = "file")
 api_spawn :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	spawn(arg_string(L, 1))
 	return 0
 }
@@ -463,7 +450,7 @@ api_veins :: proc "c" (L: ^lua.State) -> c.int {
 // wc.dot(n [, size]): workspace n's CRT pixel size (1..8); returns the size.
 @(private = "file")
 api_dot :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	n := int(lua.L_checkinteger(L, 1))
 	if n < 1 || n > len(scene.workspaces) do return 0
 	s := &scene.workspaces[n - 1].screen
@@ -478,7 +465,7 @@ api_dot :: proc "c" (L: ^lua.State) -> c.int {
 
 @(private = "file")
 api_effect :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	n := int(lua.L_checkinteger(L, 1))
 	name := arg_string(L, 2)
 	if n < 1 || n > len(scene.workspaces) do return 0
@@ -503,7 +490,7 @@ api_lightning :: proc "c" (L: ^lua.State) -> c.int {
 // wc.bind("MOD+G", fn) / wc.bind("MOD+SHIFT+G", fn)
 @(private = "file")
 api_bind :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	spec := arg_string(L, 1)
 	lua.L_checktype(L, 2, c.int(lua.Type.FUNCTION))
 	parts := strings.split(spec, "+", context.temp_allocator)
@@ -529,14 +516,14 @@ api_bind :: proc "c" (L: ^lua.State) -> c.int {
 
 @(private = "file")
 api_notify :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	script_toast(arg_string(L, 1), false)
 	return 0
 }
 
 @(private = "file")
 api_window_title :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	n := int(lua.L_checkinteger(L, 1))
 	if n < 1 || n > len(scene.workspaces) {
 		lua.pushnil(L)
@@ -550,7 +537,7 @@ api_window_title :: proc "c" (L: ^lua.State) -> c.int {
 // enough: wc.prop("LIGHTS")). Returns false if there is no such prop.
 @(private = "file")
 api_prop :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	name := arg_string(L, 1)
 	i := booth_prop_by_name(name)
 	if i >= 0 do booth_activate(i)
@@ -561,7 +548,7 @@ api_prop :: proc "c" (L: ^lua.State) -> c.int {
 // wc.clock_format("%I:%M %p") changes the radio clock's strftime format.
 @(private = "file")
 api_clock_format :: proc "c" (L: ^lua.State) -> c.int {
-	context = g_context
+	context = base.g_context
 	fmt_ := arg_string(L, 1)
 	if len(fmt_) == 0 || len(fmt_) > 32 {
 		lua.L_error(L, "clock format must be 1-32 characters")

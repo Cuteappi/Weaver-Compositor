@@ -30,6 +30,8 @@
 // WC_TAP=0 (no tap to click), WC_NATURAL_SCROLL=1.
 package wc
 
+import "wc:base"
+
 import "core:fmt"
 import "core:log"
 import "core:os"
@@ -42,41 +44,11 @@ import "core:sys/posix"
 import sdl "vendor:sdl3"
 import "packages:wl"
 
-Input :: struct {
-	mod:            sdl.Keymod,
-	mod_name:       string,
-	raw_offset:     u32,    // host raw keycode - evdev keycode (0 on Wayland, 8 on X11)
-	mouse:          Vec2,
-	mouse_moved:    bool,
-	scripted:       bool, // --scripted-input: only --at actions drive the pointer and keys
-	orbit_drag:     bool,
-	consumed:       [512]bool, // scancodes whose press was a keybind (swallow the release)
-	host_cursor:    bool,
-	last_activity:  u64, // time of the last input event (idle throttling)
-	host_shape:     sdl.SystemCursor, // the system cursor currently shown
-	cursors:        [sdl.SystemCursor]^sdl.Cursor,
-	quit:           bool,
-	window:         ^sdl.Window, // the host window (nested backend; nil on a VT)
-}
-
-input: Input
-
-Backend :: enum {
-	Nested, // a window in another compositor (SDL3)
-	Drm,    // the whole display, from a VT
-}
-
-backend: Backend
-
-time_ns :: proc() -> u64 {
-	return sdl.GetTicksNS()
-}
-
 main :: proc() {
 	context.logger = log.create_console_logger(.Debug when ODIN_DEBUG else .Info, {.Level, .Terminal_Color, .Short_File_Path, .Line})
 	theme_link() // the booth theme: its entry points, and WC's services handed to it (core/theme.odin)
 	defer log.destroy_console_logger(context.logger) // runs last: later defers may still log
-	g_context = context
+	base.g_context = context
 
 	execs: [dynamic]string
 	timeline: [dynamic]Timed_Action
@@ -108,17 +80,17 @@ main :: proc() {
 
 	// Nested inside a running compositor, or on our own on a VT?
 	switch os.get_env("WC_BACKEND", context.temp_allocator) {
-	case "drm":    backend = .Drm
-	case "nested": backend = .Nested
+	case "drm":    base.backend = .Drm
+	case "nested": base.backend = .Nested
 	case:
 		host := os.get_env("WAYLAND_DISPLAY", context.temp_allocator) != "" || os.get_env("DISPLAY", context.temp_allocator) != ""
-		backend = .Nested if host else .Drm
+		base.backend = .Nested if host else .Drm
 	}
 
 	// The keybind modifier. As a session of its own (on a VT) WC owns Super, like
 	// Hyprland; nested inside Hyprland, Super is the host's, so it defaults to Alt.
 	mod_env := os.get_env("WC_MOD", context.temp_allocator)
-	if mod_env == "" do mod_env = "super" if backend == .Drm else "alt"
+	if mod_env == "" do mod_env = "super" if base.backend == .Drm else "alt"
 	switch mod_env {
 	case "super": input.mod, input.mod_name = sdl.KMOD_GUI, "SUPER"
 	case "ctrl":  input.mod, input.mod_name = sdl.KMOD_CTRL, "CTRL"
@@ -128,7 +100,7 @@ main :: proc() {
 	sdl.SetHint(sdl.HINT_APP_ID, "wc")
 	window: ^sdl.Window
 	pw, ph: i32
-	if backend == .Nested {
+	if base.backend == .Nested {
 		if !sdl.Init({.VIDEO}) do log.panicf("SDL_Init: %s", sdl.GetError())
 		window = sdl.CreateWindow("WC: 3D Wayland compositor", 1600, 900, {.RESIZABLE}) // WC drives Vulkan itself
 		input.window = window
@@ -154,7 +126,7 @@ main :: proc() {
 	defer renderer_shutdown()
 	defer shot_shutdown() // before the renderer: it may hold a texture
 
-	if backend == .Nested {
+	if base.backend == .Nested {
 		sdl.GetWindowSizeInPixels(window, &pw, &ph)
 	} else {
 		pw, ph = i32(r.swap_extent.width), i32(r.swap_extent.height)
@@ -164,8 +136,8 @@ main :: proc() {
 	defer comp_shutdown()
 
 	ui_init()
-	if backend == .Drm && !input_drm_init() do log.warn("no keyboard or mouse: quit with --exit-after, or from another VT")
-	defer if backend == .Drm do input_drm_shutdown()
+	if base.backend == .Drm && !input_drm_init() do log.warn("no keyboard or mouse: quit with --exit-after, or from another VT")
+	defer if base.backend == .Drm do input_drm_shutdown()
 	scene_init(pw, ph, input.mod_name)
 	script_init()
 	bt_init() // the BT LINK unit's Bluetooth worker
@@ -196,7 +168,7 @@ main :: proc() {
 	write_pidfile()
 	defer remove_pidfile()
 	for !input.quit {
-		if backend == .Nested {
+		if base.backend == .Nested {
 			ev: sdl.Event
 			for sdl.PollEvent(&ev) {
 				if input.scripted && is_input_event(ev.type) do continue
@@ -231,7 +203,7 @@ main :: proc() {
 
 		// On a VT a frame can only be shown once the last one is on screen (the page flip
 		// is our vsync), and not at all while another VT is in the foreground.
-		if backend == .Drm && !kms_ready() {
+		if base.backend == .Drm && !kms_ready() {
 			wait_for_events(wl_fd, 50 if !kms.active || kms.fd < 0 else 1 if kms.dry_run else 8)
 			free_all(context.temp_allocator)
 			continue
@@ -295,7 +267,7 @@ main :: proc() {
 wait_for_events :: proc(wl_fd: i32, timeout_ms: i32) {
 	fds := make([dynamic]linux.Poll_Fd, context.temp_allocator)
 	append(&fds, linux.Poll_Fd{fd = linux.Fd(wl_fd), events = {.IN}})
-	if backend == .Drm {
+	if base.backend == .Drm {
 		if kms.fd >= 0 do append(&fds, linux.Poll_Fd{fd = kms.fd, events = {.IN}})
 		if fd := kms_hotplug_fd(); fd >= 0 do append(&fds, linux.Poll_Fd{fd = fd, events = {.IN}})
 		if session.ok do append(&fds, linux.Poll_Fd{fd = session_fd(), events = {.IN}})
@@ -324,13 +296,13 @@ wait_for_events :: proc(wl_fd: i32, timeout_ms: i32) {
 reap_children :: proc() {
 	exited := make([dynamic][2]i32, context.temp_allocator) // pid, status
 	{
-		sync.guard(&children_lock)
-		for i := len(children) - 1; i >= 0; i -= 1 {
+		sync.guard(&base.children_lock)
+		for i := len(base.children) - 1; i >= 0; i -= 1 {
 			status: i32
-			got := posix.waitpid(children[i], &status, {.NOHANG})
+			got := posix.waitpid(base.children[i], &status, {.NOHANG})
 			if got == 0 do continue // still running
-			if got == children[i] do append(&exited, [2]i32{i32(got), status})
-			unordered_remove(&children, i) // exited, or not ours to wait for after all
+			if got == base.children[i] do append(&exited, [2]i32{i32(got), status})
+			unordered_remove(&base.children, i) // exited, or not ours to wait for after all
 		}
 	}
 	for e in exited {
@@ -362,17 +334,6 @@ reap_children :: proc() {
 		delete(l.name)
 		unordered_remove(&launches, i)
 	}
-}
-
-// Children WC started and must collect (reap_children). Deck B's decoder thread adds to
-// it too, hence the lock.
-children: [dynamic]posix.pid_t
-children_lock: sync.Mutex
-
-child_track :: proc(pid: posix.pid_t) {
-	if pid <= 0 do return
-	sync.guard(&children_lock)
-	append(&children, pid)
 }
 
 Launch :: struct {
@@ -1002,7 +963,7 @@ pointer_update :: proc() {
 // pick a system cursor: a client's named shape (wp_cursor_shape), move/resize arrows while
 // dragging a window, a pointing hand over props and monitors, or the arrow.
 update_host_cursor :: proc() {
-	if backend == .Drm do return // ui.odin draws the cursor (xcursor.odin)
+	if base.backend == .Drm do return // ui.odin draws the cursor (xcursor.odin)
 	seat := &comp.seat
 	client_cursor := seat.pointer_focus != nil && (seat.cursor_hidden || seat.cursor_surface != nil)
 	want_host := !client_cursor

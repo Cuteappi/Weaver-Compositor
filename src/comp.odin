@@ -7,7 +7,8 @@
 //   * The engine never sees these structs; it gets generational `Window` handles.
 package wc
 
-import "base:runtime"
+import "wc:base"
+
 import "core:log"
 import "core:strings"
 import "packages:wl"
@@ -165,8 +166,6 @@ Subsurface :: struct {
 	sync:     bool, // synchronized mode (the default): commits wait for the parent's
 }
 
-g_context: runtime.Context
-
 @(private = "file")
 surface_impl := wl.Wl_Surface_Requests {
 	destroy              = req_destroy,
@@ -195,7 +194,7 @@ surface_from :: proc "contextless" (resource: ^wl.Resource) -> ^Surface {
 
 @(private = "file")
 surface_attach :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, buffer: ^wl.Resource, x, y: i32) {
-	context = g_context
+	context = base.g_context
 	s := surface_from(resource)
 	state_set_buffer(&s.pending, buffer)
 	s.pending.attached = true
@@ -209,14 +208,14 @@ surface_damage :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, x, y, w,
 
 @(private = "file")
 callback_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	s := cast(^Surface)wl.resource_get_user_data(resource)
 	if s != nil do surface_forget_callback(s, resource)
 }
 
 @(private = "file")
 surface_frame :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, callback: u32) {
-	context = g_context
+	context = base.g_context
 	s := surface_from(resource)
 	cb := wl.resource_create(client, &wl.wl_callback_interface, 1, callback)
 	if cb == nil { wl.client_post_no_memory(client); return }
@@ -229,7 +228,7 @@ surface_set_opaque_region :: proc "c" (client: ^wl.Client, resource: ^wl.Resourc
 
 @(private = "file")
 surface_set_input_region :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, region: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	s := surface_from(resource)
 	clear(&s.pending.input.ops)
 	s.pending.input_set = true
@@ -317,7 +316,7 @@ surface_import_buffer :: proc(s: ^Surface, buffer: ^wl.Resource, st: ^Surface_St
 
 @(private = "file")
 surface_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	s := surface_from(resource)
 	if s.role == .Layer do layer_surface_gone(s)
 	viewport_surface_gone(s)
@@ -362,7 +361,7 @@ compositor_impl := wl.Wl_Compositor_Requests {
 
 @(private = "file")
 compositor_create_surface :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-	context = g_context
+	context = base.g_context
 	res := wl.resource_create(client, &wl.wl_surface_interface, wl.resource_get_version(resource), id)
 	if res == nil { wl.client_post_no_memory(client); return }
 	s := new(Surface)
@@ -383,7 +382,7 @@ region_impl := wl.Wl_Region_Requests {
 
 @(private = "file")
 region_op :: proc "contextless" (resource: ^wl.Resource, rect: [4]i32, add: bool) {
-	context = g_context
+	context = base.g_context
 	r := cast(^Region)wl.resource_get_user_data(resource)
 	if len(r.ops) >= 4096 do return // a client building an absurd region gets the first 4096 ops
 	append(&r.ops, Region_Op{rect, add})
@@ -391,11 +390,11 @@ region_op :: proc "contextless" (resource: ^wl.Resource, rect: [4]i32, add: bool
 
 @(private = "file")
 compositor_create_region :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32) {
-	context = g_context
+	context = base.g_context
 	res := wl.resource_create(client, &wl.wl_region_interface, 1, id)
 	if res == nil { wl.client_post_no_memory(client); return }
 	wl.resource_set_implementation(res, &region_impl, new(Region), proc "c" (r: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		region := cast(^Region)wl.resource_get_user_data(r)
 		delete(region.ops)
 		free(region)
@@ -434,7 +433,7 @@ subsurface_impl := wl.Wl_Subsurface_Requests {
 
 @(private = "file")
 subcompositor_get_subsurface :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, surface, parent: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	s := surface_from(surface)
 	p := surface_from(parent)
 	if s.role != .None && s.role != .Subsurface || s.subsurface != nil {
@@ -491,7 +490,7 @@ stack_remove :: proc(list: ^[dynamic]^Subsurface, sub: ^Subsurface) {
 // parent's next commit.
 @(private = "file")
 subsurface_place :: proc "contextless" (resource, sibling: ^wl.Resource, above: bool) {
-	context = g_context
+	context = base.g_context
 	sub := cast(^Subsurface)wl.resource_get_user_data(resource)
 	p := sub.parent
 	other := surface_from(sibling)
@@ -536,7 +535,7 @@ subsurface_unlink :: proc(sub: ^Subsurface) {
 
 @(private = "file")
 subsurface_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	sub := cast(^Subsurface)wl.resource_get_user_data(resource)
 	subsurface_unlink(sub)
 	if sub.surface != nil {
@@ -562,7 +561,7 @@ output_impl := wl.Wl_Output_Requests {
 
 @(private = "file")
 output_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	for o, i in comp.outputs {
 		if o == resource { unordered_remove(&comp.outputs, i); break }
 	}
@@ -583,7 +582,7 @@ output_send_state :: proc(res: ^wl.Resource) {
 
 @(private = "file")
 bind_output :: proc "c" (client: ^wl.Client, data: rawptr, version: u32, id: u32) {
-	context = g_context
+	context = base.g_context
 	res := wl.resource_create(client, &wl.wl_output_interface, i32(version), id)
 	if res == nil { wl.client_post_no_memory(client); return }
 	wl.resource_set_implementation(res, &output_impl, nil, output_destroyed)
@@ -601,7 +600,7 @@ comp_set_output_size :: proc(w, h: i32) {
 // ---------------------------------------------------------------------------- lifecycle
 
 comp_init :: proc(output_w, output_h: i32) -> bool {
-	g_context = context
+	base.g_context = context
 	comp.output_size = {output_w, output_h}
 	comp.display = wl.display_create()
 	if comp.display == nil do return false

@@ -18,6 +18,8 @@
 // them when no dma-buf format is offered.
 package wc
 
+import "wc:base"
+
 import "core:log"
 import "core:sys/linux"
 import vk "vendor:vulkan"
@@ -63,11 +65,11 @@ readback: [MAX_FRAMES]Readback
 @(private = "file")
 frame_impl := wl.Zwlr_Screencopy_Frame_V1_Requests {
 	copy = proc "c" (client: ^wl.Client, resource: ^wl.Resource, buffer: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		frame_copy(resource, buffer, false)
 	},
 	copy_with_damage = proc "c" (client: ^wl.Client, resource: ^wl.Resource, buffer: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		frame_copy(resource, buffer, true)
 	},
 	destroy = req_destroy,
@@ -99,7 +101,7 @@ frame_copy :: proc(resource: ^wl.Resource, buffer: ^wl.Resource, with_damage: bo
 
 @(private = "file")
 frame_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	f := (^Screencopy_Frame)(wl.resource_get_user_data(resource))
 	if f == nil do return
 	if f.buffer != nil do wl.listener_detach(&f.buffer_gone)
@@ -127,11 +129,11 @@ new_frame :: proc(client: ^wl.Client, manager: ^wl.Resource, id: u32, region: [4
 @(private = "file")
 manager_impl := wl.Zwlr_Screencopy_Manager_V1_Requests {
 	capture_output = proc "c" (client: ^wl.Client, resource: ^wl.Resource, frame: u32, overlay_cursor: i32, output: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		new_frame(client, resource, frame, {0, 0, comp.output_size.x, comp.output_size.y})
 	},
 	capture_output_region = proc "c" (client: ^wl.Client, resource: ^wl.Resource, frame: u32, overlay_cursor: i32, output: ^wl.Resource, x, y, width, height: i32) {
-		context = g_context
+		context = base.g_context
 		// clipped to the output (the region is in output pixels: WC's scale is 1)
 		W, H := comp.output_size.x, comp.output_size.y
 		x0, y0 := clamp(x, 0, W), clamp(y, 0, H)
@@ -157,7 +159,7 @@ xdg_output_impl := wl.Zxdg_Output_V1_Requests {
 @(private = "file")
 xdg_output_manager_impl := wl.Zxdg_Output_Manager_V1_Requests {
 	get_xdg_output = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, output: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		version := wl.resource_get_version(resource)
 		res := wl.resource_create(client, &wl.zxdg_output_v1_interface, version, id)
 		if res == nil { wl.client_post_no_memory(client); return }

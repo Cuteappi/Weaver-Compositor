@@ -3,6 +3,8 @@
 // margins; bars with an exclusive zone shrink the area windows tile into.
 package wc
 
+import "wc:base"
+
 import "core:strings"
 import "packages:wl"
 
@@ -168,7 +170,7 @@ layer_surface_impl := wl.Zwlr_Layer_Surface_V1_Requests {
 		if l := layer_from(resource); l != nil do l.keyboard = min(k, 2)
 	},
 	get_popup = proc "c" (client: ^wl.Client, resource: ^wl.Resource, popup: ^wl.Resource) {
-		context = g_context
+		context = base.g_context
 		if l := layer_from(resource); l != nil do layer_popup_attach(l, popup)
 	},
 	ack_configure = proc "c" (client: ^wl.Client, resource: ^wl.Resource, serial: u32) {},
@@ -181,7 +183,7 @@ layer_surface_impl := wl.Zwlr_Layer_Surface_V1_Requests {
 
 @(private = "file")
 layer_surface_destroyed :: proc "c" (resource: ^wl.Resource) {
-	context = g_context
+	context = base.g_context
 	l := layer_from(resource)
 	if l == nil do return
 	for x, i in comp.layers {
@@ -220,7 +222,7 @@ layer_surface_gone :: proc(s: ^Surface) {
 @(private = "file")
 layer_shell_impl := wl.Zwlr_Layer_Shell_V1_Requests {
 	get_layer_surface = proc "c" (client: ^wl.Client, resource: ^wl.Resource, id: u32, surface: ^wl.Resource, output: ^wl.Resource, layer: u32, namespace: cstring) {
-		context = g_context
+		context = base.g_context
 		s := surface_from(surface)
 		if s.role != .None {
 			wl.post_error(resource, u32(wl.Zwlr_Layer_Shell_V1_Error.Role), "surface already has a role")
