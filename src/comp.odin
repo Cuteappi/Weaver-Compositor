@@ -12,11 +12,6 @@ import "core:log"
 import "core:strings"
 import "packages:wl"
 
-Window :: struct {
-	index: u32,
-	gen:   u32,
-}
-
 Window_Event_Kind :: enum {
 	Created,   // toplevel did its initial commit and waits for a configure (size)
 	Mapped,    // first buffer arrived

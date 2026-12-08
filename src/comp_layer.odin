@@ -136,8 +136,8 @@ layer_at :: proc(p: [2]f64, lo, hi: Layer) -> (^Surface, [2]f64) {
 			r := it.rect
 			if p.x < f64(r.x) || p.y < f64(r.y) || p.x >= f64(r.x + r.z) || p.y >= f64(r.y + r.w) do continue
 			local := p - {f64(it.origin.x), f64(it.origin.y)}
-			if !surface_accepts_input(it.surface, local) do continue
-			return it.surface, local
+			if !surface_accepts_input((^Surface)(it.surface), local) do continue
+			return (^Surface)(it.surface), local
 		}
 	}
 	return nil, {}

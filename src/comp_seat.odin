@@ -416,8 +416,8 @@ window_surface_at :: proc(w: Window, pos: [2]f64) -> (^Surface, [2]f64) {
 		if pos.x >= f64(it.rect.x) && pos.y >= f64(it.rect.y) &&
 		   pos.x < f64(it.rect.x + it.rect.z) && pos.y < f64(it.rect.y + it.rect.w) {
 			l := pos - {f64(it.origin.x), f64(it.origin.y)}
-			if !surface_accepts_input(it.surface, l) do continue
-			return it.surface, l
+			if !surface_accepts_input((^Surface)(it.surface), l) do continue
+			return (^Surface)(it.surface), l
 		}
 	}
 	return nil, {}

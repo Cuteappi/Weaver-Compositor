@@ -12,6 +12,8 @@
 // The API only exposes integer ids (workspace numbers, hotspot ids), never pointers.
 package wc
 
+import "wc:core"
+
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
@@ -345,14 +347,14 @@ api_layout :: proc "c" (L: ^lua.State) -> c.int {
 		name := arg_string(L, 1)
 		found := false
 		for kind in Layout_Kind {
-			if LAYOUT_NAMES[kind] == name {
+			if core.LAYOUT_NAMES[kind] == name {
 				workspace_set_layout(ws, kind)
 				found = true
 			}
 		}
 		if !found do lua.L_error(L, "layout must be \"dwindle\", \"master\" or \"floating\"")
 	}
-	lua.pushstring(L, strings.clone_to_cstring(LAYOUT_NAMES[ws.screen.layout], context.temp_allocator))
+	lua.pushstring(L, strings.clone_to_cstring(core.LAYOUT_NAMES[ws.screen.layout], context.temp_allocator))
 	return 1
 }
 

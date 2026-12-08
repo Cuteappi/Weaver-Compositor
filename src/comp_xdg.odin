@@ -834,17 +834,6 @@ window_size :: proc(w: Window) -> [2]i32 {
 	return t.xdg.geometry.zw
 }
 
-// One drawable piece of a window. Coordinates are in "window pixels": the origin is
-// the toplevel's window-geometry origin.
-Surface_Item :: struct {
-	surface: ^Surface,     // compositor-internal; used for hit testing
-	origin:  [2]i32,       // surface origin in window pixels (unclipped)
-	rect:    [4]f32,       // visible rect after clipping: x, y, w, h
-	uv:      [4]f32,       // texture offset.xy, scale.zw
-	texture: Texture_Handle,
-	layer:   int,          // 0 = window, 1+ = popup depth
-}
-
 // Flattens a window's surface tree (toplevel, subsurfaces, popups) into draw order.
 window_items :: proc(w: Window, out: ^[dynamic]Surface_Item) {
 	t := window_toplevel(w)

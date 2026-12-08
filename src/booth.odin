@@ -12,6 +12,8 @@
 // lamps, tape decks...) is a separate part that moves; see the interaction section.
 package wc
 
+import "wc:core"
+
 import "core:fmt"
 import "core:log"
 import "core:math"
@@ -2741,7 +2743,7 @@ booth_activate :: proc(i: int) {
 	case .Tv_Layout:
 		ws := &scene.workspaces[p.screen]
 		workspace_set_layout(ws, Layout_Kind(p.index))
-		if p.screen == scene.current do osd_show(fmt.tprintf("LAYOUT  %s", strings.to_upper(LAYOUT_NAMES[Layout_Kind(p.index)], context.temp_allocator)))
+		if p.screen == scene.current do osd_show(fmt.tprintf("LAYOUT  %s", strings.to_upper(core.LAYOUT_NAMES[Layout_Kind(p.index)], context.temp_allocator)))
 	case .Tv_Mode:
 		screen_cycle_effect(&scene.workspaces[p.screen].screen)
 	case .Tv_Dot:

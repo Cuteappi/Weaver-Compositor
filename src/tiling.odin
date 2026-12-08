@@ -8,43 +8,14 @@
 // from then on the windows are drawn flat, in exact output pixels.
 package wc
 
+import "wc:core"
+
 import "core:fmt"
 import "core:log"
 import "core:math"
 import "core:math/linalg"
 import "core:os"
 import "core:slice"
-
-Layout_Kind :: enum {
-	Dwindle, // each new window splits the last one, alternating with the free space's shape
-	Master,  // one big window on the left, the rest stacked on the right
-	Floating, // nothing is tiled: every window floats where you put it (MOD+drag)
-}
-
-LAYOUT_NAMES := [Layout_Kind]string{.Dwindle = "dwindle", .Master = "master", .Floating = "floating"}
-
-Tile :: struct {
-	window:     Window,
-	rect:       [4]f32, // target rect in output pixels (x, y, w, h)
-	anim:       [4]f32, // where it is drawn (slides towards rect)
-	configured: [2]i32, // last size sent to the client
-	fresh:      bool,   // just added: snap instead of sliding
-	appear:     f32,    // 0..1 through the open animation
-	focus:      f32,    // animated focus (border glow)
-	last_items: [dynamic]Surface_Item, // what was drawn last frame (the close animation's picture)
-	last_size:  [2]i32,
-	// window states
-	floating:   bool,
-	maximized:  bool,  // covers the tiling area, above the tiles
-	fullscreen: bool,  // covers the whole output, bar included
-	float_rect: [4]f32,
-	drag_offset: Vec2, // follows the pointer while being dragged onto another tile
-	sent_state: [2]bool, // fullscreen, floating as last told to the client
-	raised:     u64,     // when it was last focused: floating windows stack by it
-	hold:       f32,     // seconds still to wait before it slides in (sent from another workspace)
-	enter:      Vec2,    // where it slides in from: an offset off the screen's edge (px)
-	natural:    bool,    // floating at the size the client picks: placed once it maps
-}
 
 // Does the tile float? Either on its own (MOD+V, dialogs) or because its workspace uses
 // the floating layout.
@@ -586,7 +557,7 @@ tiling_toggle_layout :: proc() {
 	if ws == nil do return
 	next := Layout_Kind((int(ws.screen.layout) + 1) % len(Layout_Kind))
 	workspace_set_layout(ws, next)
-	script_toast(fmt.tprintf("Layout: %s", LAYOUT_NAMES[next]), false)
+	script_toast(fmt.tprintf("Layout: %s", core.LAYOUT_NAMES[next]), false)
 }
 
 // Switching to the floating layout leaves every window where it is; switching back tiles
@@ -916,18 +887,6 @@ FRAME_MARGIN  :: 26 // room around a window for its border glow and shadow (px)
 OPEN_TIME     :: 0.26
 CLOSE_TIME    :: 0.22
 
-// A closed window's last picture, kept (textures retained) while it animates out.
-Ghost :: struct {
-	window: Window,
-	items:  [dynamic]Surface_Item,
-	rect:   [4]f32, // its tile when it closed
-	size:   [2]i32,
-	focus:  f32,
-	t:      f32, // 0..1 through the close animation
-	slide:  Vec2, // sent to another workspace: it slides this far (px) instead of shrinking
-	time:   f32,  // the animation's length (0: CLOSE_TIME)
-}
-
 SEND_SLIDE_TIME :: 0.32 // a window sent to another workspace sliding off its screen (s)
 
 // Called by the compositor just before a window's surface or toplevel is destroyed (while
@@ -1047,8 +1006,9 @@ tube_needed :: proc(ws: ^Workspace, wi: int, planes: ^[6]Vec4, now: u64) -> bool
 draw_items :: proc(p: ^Window_Pass, pl: Placement, items: []Surface_Item, size: [2]i32) {
 	for it in items {
 		if it.surface == nil do continue
-		it.surface.on_screen_seq = scene.build_seq
-		if !p.s.tube_skip do it.surface.shown_seq = scene.build_seq
+		s := (^Surface)(it.surface)
+		s.on_screen_seq = scene.build_seq
+		if !p.s.tube_skip do s.shown_seq = scene.build_seq
 	}
 	cx := pl.origin.x + f32(size.x) * 0.5
 	cy := pl.origin.y + f32(size.y) * 0.5
@@ -1148,11 +1108,6 @@ scene_build_windows :: proc() {
 // draws the glass in front of it), curved like it.
 SCREEN_EDGE_Z :: 0.006 // the picture where the opening's edge crosses it, at the middle of each side: 4 mm behind the opening's front edge (at 0.010) (m)
 
-// The phosphor runs on under the bezel (phosphor_scale, about 1.14), so the opening's edge
-// crosses the dome inside its rim: at (1 / phosphor_scale)^2 of the way out, squared. The
-// depths are measured there, where the picture meets the bezel.
-DOME_OPEN_K2 :: 0.77
-
 // The screen's apex, in front of the screen's plane (m). Like a real CRT's faceplate, the
 // screen bulges out of the bezel: the middles of its edges sit right behind the opening,
 // its corners further back (the dome, model.odin tube_bulge_z), its middle stands proud.
@@ -1165,8 +1120,6 @@ screen_z :: proc(s: ^Screen) -> f32 {
 screen_base_z :: proc(s: ^Screen) -> f32 {
 	return SCREEN_EDGE_Z - screen_bulge(s) * (1 - DOME_OPEN_K2 * 0.5)
 }
-TUBE_BULGE    :: 0.12   // how far a TV's glass and phosphor bow out at the centre, per metre of screen height
-
 // How far the screen's centre stands out from its edges (m): the glass's bulge, which the
 // phosphor follows (booth.odin build_monitor uses the same for the glass). Every TV is a
 // curved tube, plain or CRT; a big set bows more than a small one.
