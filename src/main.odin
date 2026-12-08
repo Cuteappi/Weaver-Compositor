@@ -74,6 +74,7 @@ time_ns :: proc() -> u64 {
 
 main :: proc() {
 	context.logger = log.create_console_logger(.Debug when ODIN_DEBUG else .Info, {.Level, .Terminal_Color, .Short_File_Path, .Line})
+	theme_link() // the booth theme: its entry points, and WC's services handed to it (core/theme.odin)
 	defer log.destroy_console_logger(context.logger) // runs last: later defers may still log
 	g_context = context
 
@@ -267,7 +268,7 @@ main :: proc() {
 		ui_build(&overlay, dt)
 		update_host_cursor()
 
-		r.no_msaa = docked_workspace() >= 0 && !physics.grab.active // docked: the screen fills the view
+		r.no_msaa = docked_workspace() >= 0 && !physics_grabbing() // docked: the screen fills the view
 		rendered := frame_render(scene_frame_uniforms(), scene.refl_draws[:], draws, overlay[:], screens_tube_passes())
 		if rendered {
 			perf_frame()
@@ -1031,7 +1032,7 @@ cursor_wanted_shape :: proc() -> sdl.SystemCursor {
 		shape = .MOVE if drag.kind != .Resize else .NWSE_RESIZE
 	case seat.pointer_focus != nil && seat.cursor_shape != 0:
 		shape = cursor_shape_to_sdl(seat.cursor_shape)
-	case physics.grab.active:
+	case physics_grabbing():
 		shape = .MOVE
 	case physics.hover >= 0:
 		shape = .POINTER

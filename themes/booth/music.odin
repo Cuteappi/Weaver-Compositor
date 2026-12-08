@@ -9,7 +9,7 @@
 // Player's buffers are carved out once at startup, and a song is plain fixed-size data.
 // Sound is made in blocks of AU_BLOCK samples: the sequencer, pitches and filter cutoffs
 // update once per block, oscillators, envelopes and effects every sample.
-package wc
+package booth
 
 import "core:math"
 

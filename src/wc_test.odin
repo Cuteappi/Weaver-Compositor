@@ -11,6 +11,7 @@ test_docked_picture_inside_glass :: proc(t: ^testing.T) {
 	// Docked, the desktop covers the screen's glass and lies on the output, and
 	// the desktop maps onto it pixel for pixel (dot output pixels each), so windows drawn
 	// flat line up with their 3D pictures. A strip of the TV's frame stays in view.
+	theme_link() // the TV's shape comes from the theme
 	for output in ([][2]i32{{1920, 1080}, {906, 1036}, {3440, 1440}}) {
 		scene.output = output
 		for aspect in ([]f32{1.6, 4.0 / 3, 1.15, 2}) {

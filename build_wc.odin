@@ -89,12 +89,13 @@ main :: proc() {
 
 	// 3. Shaders. They import each other, so any changed .slang rebuilds them all.
 	slangc := find_slangc()
-	slang_files := list_files("shaders", ".slang")
+	// (and the theme's materials: mesh.slang imports themes/booth/booth.slang)
+	slang_files := concat(list_files("shaders", ".slang"), list_files("themes/booth", ".slang"))
 	for s in SHADERS {
 		dst := fmt.tprintf("build/shaders/%s.spv", s.out)
 		if !up_to_date(dst, ..slang_files) {
 			step("shader %s (%s.slang:%s)", s.out, s.module, s.entry)
-			run(slangc, fmt.tprintf("shaders/%s.slang", s.module), "-I", "shaders", "-target", "spirv", "-profile", "spirv_1_5",
+			run(slangc, fmt.tprintf("shaders/%s.slang", s.module), "-I", "shaders", "-I", "themes/booth", "-target", "spirv", "-profile", "spirv_1_5",
 				"-entry", s.entry, "-stage", s.stage, "-matrix-layout-column-major", "-O2", "-o", dst)
 		}
 	}
@@ -121,12 +122,15 @@ main :: proc() {
 	}
 
 	// 5. The compositor.
-	common := []string{"-collection:wc=src", "-collection:packages=packages", "-vet-unused", "-vet-shadowing", "-strict-style"}
+	common := []string{"-collection:wc=src", "-collection:packages=packages", "-collection:themes=themes", "-vet-unused", "-vet-shadowing", "-strict-style"}
 	switch mode {
 	case "debug":   run(..concat({"odin", "build", "src", "-out:build/wc", "-debug"}, common))
 	case "asan":    run(..concat({"odin", "build", "src", "-out:build/wc", "-debug", "-sanitize:address"}, common))
 	case "release": run(..concat({"odin", "build", "src", "-out:build/wc", "-o:speed"}, common))
-	case "test":    run("odin", "test", "src", "-collection:wc=src", "-collection:packages=packages", "-debug")
+	case "test":
+		cols := []string{"-collection:wc=src", "-collection:packages=packages", "-collection:themes=themes", "-debug"}
+		run(..concat({"odin", "test", "src"}, cols))
+		run(..concat({"odin", "test", "themes/booth"}, cols)) // the theme's own tests (audio)
 	}
 	if mode != "test" do step("ok -> build/wc")
 }

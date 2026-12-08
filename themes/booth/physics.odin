@@ -10,7 +10,9 @@
 //
 // Box3D is the only owner of the bodies. WC refers to them by index into `physics.objects`
 // and keeps only what drawing needs (the kind, a scale, a hover highlight).
-package wc
+package booth
+
+import "wc:core"
 
 import "core:log"
 import "core:math"
@@ -64,7 +66,7 @@ Physics :: struct {
 	ok:      bool,
 	accum:   f32,
 	objects: [dynamic]Phys_Object,
-	hover:   int, // object under the pointer, -1 = none
+	using shared: core.Physics_Shared, // hover: WC reads it
 	grab:    struct {
 		active:    bool,
 		object:    int,

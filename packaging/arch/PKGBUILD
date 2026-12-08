@@ -60,10 +60,10 @@ package() {
 	install -Dm755 build/wc "$pkgdir/usr/bin/weaver"
 	install -Dm755 packaging/weaver-session "$pkgdir/usr/bin/weaver-session"
 	install -Dm644 packaging/weaver.desktop "$pkgdir/usr/share/wayland-sessions/weaver.desktop"
-	install -Dm644 scripts/desktop.lua "$pkgdir/usr/share/weaver/desktop.lua"
+	install -Dm644 themes/booth/desktop.lua "$pkgdir/usr/share/weaver/desktop.lua"
 	install -Dm644 assets/fonts/Michroma-Regular.ttf "$pkgdir/usr/share/weaver/fonts/Michroma-Regular.ttf"
 	install -Dm644 assets/fonts/Doto-Bold.ttf "$pkgdir/usr/share/weaver/fonts/Doto-Bold.ttf"
-	install -Dm644 -t "$pkgdir/usr/share/weaver/textures" assets/textures/bullet_hole_*.png
+	install -Dm644 -t "$pkgdir/usr/share/weaver/textures" themes/booth/textures/bullet_hole_*.png
 	install -Dm644 assets/fonts/Michroma-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Michroma-OFL.txt"
 	install -Dm644 assets/fonts/Doto-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Doto-OFL.txt"
 	install -Dm644 packaging/wc-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/wc-portals.conf"

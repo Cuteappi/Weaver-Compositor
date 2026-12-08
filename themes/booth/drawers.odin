@@ -16,7 +16,9 @@
 // A drawer view is also a keyboard launcher (MOD+D opens it from anywhere): Left/Right go
 // from drawer to drawer, Up/Down pick a tile, typing searches every drawer, Enter launches.
 // The search bar is a VFD strip on the drawer's top lip, lit while it is the one open.
-package wc
+package booth
+
+import "wc:core"
 
 import "core:fmt"
 import "core:hash"
@@ -168,8 +170,8 @@ drawers_fill :: proc() {
 			di := DRAWER_ORDER[next]
 			next += 1
 			grp := &d.groups[di]
-			grp.name = APP_GROUP_NAMES[g]
-			if parts > 1 do grp.name, grp.owned = fmt.aprintf("%s %d", APP_GROUP_NAMES[g], p + 1), true
+			grp.name = core.APP_GROUP_NAMES[g]
+			if parts > 1 do grp.name, grp.owned = fmt.aprintf("%s %d", core.APP_GROUP_NAMES[g], p + 1), true
 			grp.first = len(d.tiles)
 			grp.count = n
 			for ai in list[:n] {
@@ -389,7 +391,7 @@ drawers_key :: proc(sc: sdl.Scancode, key: sdl.Keycode, mod: sdl.Keymod, down: b
 	d := &drawers
 	if d.view < 0 || !down do return false
 	// MOD+D or Super+Space closes it; other MOD keys go to the compositor
-	if mod & input.mod != {} || mod & sdl.KMOD_GUI != {} {
+	if mod & input_mod() != {} || mod & sdl.KMOD_GUI != {} {
 		if sc != .D && !(sc == .SPACE && mod & sdl.KMOD_GUI != {}) do return false
 		drawers_leave()
 		return true

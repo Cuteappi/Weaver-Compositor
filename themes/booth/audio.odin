@@ -12,7 +12,7 @@
 // WC_AUDIO=0 disables sound. Scripted runs (--scripted-input, --exit-after) are silent
 // unless WC_AUDIO=1, and then start with the radio off. WC_MUSIC names Deck B's folder
 // (default ~/Music).
-package wc
+package booth
 
 import "base:runtime"
 import "core:c"
@@ -188,7 +188,7 @@ sound_view: Sound_View
 audio_init :: proc() {
 	b := &booth
 	mode := os.get_env("WC_AUDIO", context.temp_allocator)
-	scripted := input.scripted || slice.contains(os.args, "--exit-after")
+	scripted := input_scripted() || slice.contains(os.args, "--exit-after")
 	if mode == "0" || (scripted && mode != "1") {
 		log.infof("audio: off (%s)", "WC_AUDIO=0" if mode == "0" else "scripted run; WC_AUDIO=1 enables it")
 		return

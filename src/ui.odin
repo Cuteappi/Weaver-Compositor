@@ -4,6 +4,8 @@
 // of the 3D "wallpaper" and the windows.
 package wc
 
+import "wc:core"
+
 import "core:fmt"
 import "core:math"
 import "core:math/linalg"
@@ -19,10 +21,7 @@ UI_BORDER    :: [4]f32{1.0, 0.45, 0.85, 0.16}
 UI_WARN      :: [4]f32{1.00, 0.55, 0.45, 1}
 
 UI_State :: struct {
-	font_regular, font_medium, font_bold: Font,
-	font_mono, font_mono_bold, font_cjk: Font,
-	font_panel:   Font, // the legends printed on a TV's case (Michroma, assets/fonts)
-	font_vfd:     Font, // the TVs' title strips: a dot-matrix vacuum fluorescent display (Doto, assets/fonts)
+	using fonts:  core.Fonts, // lent to the theme (core/theme.odin Host_API)
 	texts:        map[string]^Text_Texture,
 	out:          ^[dynamic]Draw,
 	s:            f32, // UI scale (1 at 1080p)
@@ -96,12 +95,6 @@ ui_glass :: proc(x, y, w, h: f32, radius: f32, opacity: f32 = 1, tint: [4]f32 = 
 		color = srgb(tint), uv_rect = {radius, 1, 24 * ui.s, 0.28},
 		extra = b.rgb, intensity = b.a, effect = .UI_Glass, backdrop = true, opacity = opacity,
 	})
-}
-
-Align :: enum {
-	Left,
-	Center,
-	Right,
 }
 
 // The cached texture for a line of text, re-rendered only when the text changes.

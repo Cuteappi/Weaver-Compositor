@@ -1,13 +1,14 @@
 // Renders the music offline and checks it by numbers (no device needed). Set
 // WC_AUDIO_WAV=DIR to also write each render as a WAV file there to listen to, and
 // WC_AUDIO_SECONDS to change how much of each is rendered.
-package wc
+package booth
 
 import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:strconv"
 import "core:testing"
+import "core:sys/posix"
 import "core:time"
 
 @(private = "file")
@@ -43,6 +44,7 @@ write_wav :: proc(path: string, frames: [][2]f32) {
 
 @(test)
 test_music_renders_clean :: proc(t: ^testing.T) {
+	test_host()
 	seconds := 20
 	if v, ok := strconv.parse_int(os.get_env("WC_AUDIO_SECONDS", context.temp_allocator)); ok do seconds = v
 	wav_dir := os.get_env("WC_AUDIO_WAV", context.temp_allocator)
@@ -120,6 +122,7 @@ test_music_renders_clean :: proc(t: ^testing.T) {
 
 @(test)
 test_songs_have_form :: proc(t: ^testing.T) {
+	test_host()
 	// Every style's song is a few minutes long, its sections line up with whole bars, and
 	// its melodies stay in a singable range.
 	for style in Music_Style {
@@ -177,4 +180,16 @@ check_gunshot :: proc(t: ^testing.T) {
 	testing.expectf(t, tail < hit - 12 && tail > -60, "gunshot: tail %.1f dBFS (hit %.1f)", tail, hit)
 	testing.expectf(t, late < -60, "gunshot: still %.1f dBFS after 2.5 s", late)
 	if dir := os.get_env("WC_AUDIO_WAV", context.temp_allocator); dir != "" do write_wav(fmt.tprintf("%s/gunshot.wav", dir), frames)
+}
+
+// The theme tested on its own: the few WC services the audio code calls, standing in for
+// the Host_API WC would hand it (host.odin).
+@(private = "file")
+test_scene: Scene
+
+@(private = "file")
+test_host :: proc() {
+	scene = &test_scene
+	time_ns = proc() -> u64 { return u64(time.tick_now()._nsec) }
+	child_track = proc(pid: posix.pid_t) {}
 }

@@ -117,10 +117,10 @@ script_default_path :: proc() -> string {
 	home := os.get_env("HOME", context.temp_allocator)
 	user := fmt.tprintf("%s/.config/wc/desktop.lua", home)
 	if os.exists(user) do return strings.clone(user)
-	// Next to the binary: the source tree (build/wc -> scripts/desktop.lua), or an install
+	// Next to the binary: the source tree (build/wc -> themes/booth/desktop.lua, the theme's script), or an install
 	// (/usr/bin/weaver -> /usr/share/weaver/desktop.lua). The binary's real path, since
 	// argv[0] is just the name when it was found through PATH.
-	for rel in ([]string{"../scripts/desktop.lua", "../share/weaver/desktop.lua"}) {
+	for rel in ([]string{"../themes/booth/desktop.lua", "../share/weaver/desktop.lua"}) {
 		path := data_file(rel)
 		if os.exists(path) do return strings.clone(path)
 	}

@@ -1,6 +1,6 @@
 // The neon terminal booth (default theme): a rusted, curved console of CRT monitors in a
 // rainy alley. Every monitor is a workspace; flying to one frames its screen at exactly
-// 1:1 so the window on it is pixel-perfect. Materials live in shaders/booth.slang and the
+// 1:1 so the window on it is pixel-perfect. Materials live in themes/booth/booth.slang and the
 // modelling kit in model.odin.
 //
 // Layout coordinates are "arc" coordinates: x runs along the console's curve (m), y is
@@ -10,7 +10,7 @@
 // Static geometry is merged per material into a few big meshes with ambient occlusion
 // baked into the vertices. Everything you can touch (knobs, buttons, drawers, the fan,
 // lamps, tape decks...) is a separate part that moves; see the interaction section.
-package wc
+package booth
 
 import "wc:core"
 
@@ -229,7 +229,7 @@ Booth :: struct {
 	lights:       [dynamic]Light,
 	signs:        [dynamic]Sign_Text,
 	props:        [dynamic]Prop,
-	hover:        int, // hovered prop, -1 = none
+	using shared: core.Theme_Shared, // hover, gun_recoil: WC reads them (core/shared_types.odin)
 
 	// shared meshes and models
 	box, tube, bulb, led:      Mesh,
@@ -268,14 +268,13 @@ Booth :: struct {
 	gun:          Model,
 	gun_frame:    Mat4,
 	gun_held:     bool,
-	gun_recoil:   f32,
 	gun_flash:    f32,
 	gun_muzzle:   Vec3,
 	gun_look:     Vec2, // FPS aim while the pistol is in hand: yaw, pitch (rad) off the view (eases back when put down)
 	gun_sway:     Vec2, // the pistol lagging behind as you turn
 	tracers:      [MAX_TRACERS]Tracer,
 	tracer_count: int,
-	hole_tex:     [HOLE_VARIANTS]Texture_Handle, // assets/textures/bullet_hole_N.png (none: drawn procedurally)
+	hole_tex:     [HOLE_VARIANTS]Texture_Handle, // themes/booth/textures/bullet_hole_N.png (none: drawn procedurally)
 	hole_tex_tried: bool,
 	holes:        [MAX_WORKSPACES][MAX_HOLES]Bullet_Hole,
 	hole_count:   [MAX_WORKSPACES]int, // holes made so far (the oldest are replaced)
@@ -1631,8 +1630,6 @@ tv_frame_strip :: proc(h: f32) -> f32 {
 	return tv_lip(h) * 0.6 + 0.002 + tv_band(h) + 0.004 // the strip, and the housing's edge just past it
 }
 
-TV_FACE_Z :: 0.03 // the bezel's face and the bulbs standing out of it, in front of the screen's plane (m)
-
 // Centre height (local y) of the top strip; the bottom strip is its mirror.
 @(private = "file")
 tv_strip_y :: proc(h: f32) -> f32 {
@@ -1916,9 +1913,10 @@ tv_controls_draw :: proc(solid, trans, glow: ^[dynamic]Draw, ws: ^Workspace, i: 
 		if on {
 			text := ""
 			color := VFD_CYAN
-			if i == scene.current && scene.time < script.toast_until && script.toast_msg != "" {
-				text = strings.to_upper(script.toast_msg, context.temp_allocator)
-				if script.toast_error do color = {1.0, 0.4, 0.15}
+			toast_msg, toast_until, toast_error := toast_state()
+			if i == scene.current && scene.time < toast_until && toast_msg != "" {
+				text = strings.to_upper(toast_msg, context.temp_allocator)
+				if toast_error do color = {1.0, 0.4, 0.15}
 			} else if title := window_title(fw); title != "" {
 				text = title
 			} else {
@@ -2396,14 +2394,13 @@ gun_neon :: proc(out: ^[dynamic]Draw, m: Mat4) {
 gun_pick_up :: proc() {
 	booth.gun_held = true
 	booth.gun_look, booth.gun_sway = {}, {}
-	input.mouse = {f32(scene.output.x) * 0.5, f32(scene.output.y) * 0.5}
-	if input.window != nil do _ = sdl.SetWindowRelativeMouseMode(input.window, true)
+	mouse_capture(true) // the pointer stays in the middle; the motion turns the view
 	script_toast("PISTOL: MOVE THE MOUSE TO AIM, CLICK TO SHOOT  ·  RIGHT-CLICK OR ESC PUTS IT DOWN", false)
 }
 
 gun_put_down :: proc() {
 	booth.gun_held = false
-	if input.window != nil do _ = sdl.SetWindowRelativeMouseMode(input.window, false)
+	mouse_capture(false)
 }
 
 // The mouse moved by (dx, dy) pixels with the pistol in hand: turn the view.
@@ -2563,7 +2560,7 @@ gun_tracers_draw :: proc(glow: ^[dynamic]Draw) {
 	}
 }
 
-// The bullet hole textures (assets/textures/bullet_hole_N.png, RGBA with real
+// The bullet hole textures (themes/booth/textures/bullet_hole_N.png, RGBA with real
 // transparency), loaded the first time a hole is drawn: halved to 512 px (they are seen at
 // about a quarter of their size, and textures here have no mipmaps), premultiplied.
 @(private = "file")
@@ -2574,7 +2571,7 @@ hole_textures_load :: proc() {
 	for k in 0 ..< HOLE_VARIANTS {
 		name := fmt.tprintf("bullet_hole_%d.png", k + 1)
 		path := ""
-		for p in ([]string{data_file(fmt.tprintf("../assets/textures/%s", name)), data_file(fmt.tprintf("../share/weaver/textures/%s", name)), fmt.tprintf("/usr/share/weaver/textures/%s", name)}) {
+		for p in ([]string{data_file(fmt.tprintf("../themes/booth/textures/%s", name)), data_file(fmt.tprintf("../share/weaver/textures/%s", name)), fmt.tprintf("/usr/share/weaver/textures/%s", name)}) {
 			if os.exists(p) {
 				path = p
 				break

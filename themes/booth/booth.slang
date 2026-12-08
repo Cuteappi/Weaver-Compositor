@@ -312,7 +312,7 @@ float4 metal_fx() {
         // light as bright and dark lines; and a few faint arcs of concentric cracks between
         // them. extra.z = seed, extra.w = how much of it is left (it fades away).
         if (pc.uv_rect.x > 0.5) {
-            // the photographed hole (assets/textures/bullet_hole_N.png): premultiplied, with
+            // the photographed hole (themes/booth/textures/bullet_hole_N.png): premultiplied, with
             // real transparency, so the picture shows through the clear glass and half
             // through the cracks. Lit by the booth: the cracks and frosted glass catch the
             // lights (brighter where the glass faces one), the hole stays dark.

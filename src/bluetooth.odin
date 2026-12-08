@@ -18,36 +18,9 @@ import "core:sync"
 import "core:thread"
 import "core:time"
 
-Bt_Device :: struct {
-	mac, name, icon:             string,
-	paired, trusted, connected: bool,
-}
-
-Bt_Status :: enum {
-	Starting,
-	No_Tool,    // bluetoothctl is not installed
-	No_Adapter, // no Bluetooth controller (or the service is not running)
-	Off,        // the controller is powered off
-	Ready,
-}
-
-Bt_Command_Kind :: enum {
-	Link, // connect (pairing and trusting first when needed), or disconnect when connected
-	Scan,
-}
-
 Bt_Command :: struct {
 	kind: Bt_Command_Kind,
 	mac:  string,
-}
-
-Bt_Snapshot :: struct {
-	status:  Bt_Status,
-	devices: []Bt_Device, // audio devices first, then connected, then paired
-	busy:    string,      // "CONNECTING", "SCANNING", ... while the worker is at it
-	failed:  string,      // the last command's failure, shown for a few seconds
-	fail_at: time.Tick,
-	gen:     int,         // bumps on every publish
 }
 
 @(private = "file")

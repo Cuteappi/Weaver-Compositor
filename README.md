@@ -82,8 +82,8 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
 - **Own protocol scanner** (`tools/scanner`) in Odin. It turns protocol XML into interface
   tables, typed request vtables with a generated dispatcher per interface, and event
   senders. No C varargs or libffi are involved.
-- **The booth** (the scene, `src/booth.odin`, `shaders/booth.slang`), all procedural and
-  modelled from parts with a small kit (`src/model.odin`: bevelled boxes, lathes,
+- **The booth** (the scene, `themes/booth/booth.odin`, `themes/booth/booth.slang`), all procedural and
+  modelled from parts with a small kit (`src/core/model.odin`: bevelled boxes, lathes,
   rounded-rectangle lofts, tubes) with ambient occlusion baked into the vertices:
   - nine CRTs, each with its own size and aspect; a workspace's desktop is its TV's glass,
     so it has the tube's own shape and curve; docked, its centre is 1:1. Empty screens play an idle
@@ -108,7 +108,7 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
     neon colour schemes), the RAIN switch, the fan, the lamps, a server reboot, the
     speakers, and a TV lying in the street. The SYS screen shows live CPU, RAM,
     temperature and network numbers. Scripts get `on_prop(name)` and `wc.prop(name)`;
-  - **real music** (`src/audio.odin`, `src/music.odin`), generated live rather than played
+  - **real music** (`themes/booth/audio.odin`, `themes/booth/music.odin`), generated live rather than played
     from recordings: a small synthesizer (polyBLEP saws and squares, supersaw pads, FM
     electric piano and bells, NES-style pulse and triangle, a state-variable filter with
     envelopes), synthesized drums, reverb, ping-pong delay, chorus, sidechain pump and tape
@@ -123,7 +123,7 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
     treble), the AUDIO screen's analyzer and the speakers: the cone follows the bass and
     punches on kicks, the tweeter shivers, the ports glow. The radio starts on, quietly;
     `WC_AUDIO=0` turns sound off, and scripted runs are silent unless `WC_AUDIO=1`;
-  - **the drawers are your app launcher** (`src/drawers.odin`, `src/apps.odin`). WC reads
+  - **the drawers are your app launcher** (`themes/booth/drawers.odin`, `src/apps.odin`). WC reads
     your installed apps' desktop entries, sorts them by category into the drawers
     (Favourites, Development, Internet, ...; the group is on each drawer's label), and
     finds their icons in your icon theme (SVG icons are rasterized once with
@@ -141,7 +141,7 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
     rendered at a third of the resolution and sampled by the street with ripple
     distortion and roughness blur; rain, haze, lightning, CJK neon signs, lit windows.
   - the overview leans gently towards the pointer.
-- **Physics** (`src/physics.odin`, [docs](../WC-docs/architecture/physics.md)): the booth's
+- **Physics** (`themes/booth/physics.odin`, [docs](../WC-docs/architecture/physics.md)): the booth's
   crates, cans, bottles, a ball and a traffic cone are rigid bodies simulated by
   **Box3D** (Erin Catto's 3D Box2D, built from the sources Odin ships). In the overview you
   can grab them with the mouse and throw them, or click to knock them; `MOD+B` drops more
@@ -152,7 +152,7 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
   sparkle; `WC_AA=off` disables it); and a footprint filter for windows shrunk on distant
   CRTs. None of it touches client pixels.
 - **The TV is the status bar** (booth; `src/frame.odin`, "the TV's controls" in
-  `src/booth.odin`). Every CRT carries its workspace's state on its own frame, in a
+  `themes/booth/booth.odin`). Every CRT carries its workspace's state on its own frame, in a
   strip above the glass and a bar down its left side:
   - top: an engraved name plate (click: back to the booth), a row of nine marquee bulbs in
     chrome sockets, one per workspace (lit: you are here; glowing: it has windows; the
@@ -421,7 +421,7 @@ grim or a screen-capture protocol.
 
 ## Scripting
 
-The script is `scripts/desktop.lua`, `~/.config/wc/desktop.lua`, or whatever `$WC_SCRIPT`
+The script is `themes/booth/desktop.lua`, `~/.config/wc/desktop.lua`, or whatever `$WC_SCRIPT`
 points to. Save the file and the change applies within half a second.
 
 ```lua
@@ -436,7 +436,7 @@ wc.bind("MOD+M", function() wc.lightning() end)
 wc.layout("floating", 5)                      -- workspace 5 floats everything
 ```
 
-The full API is listed at the top of [scripts/desktop.lua](scripts/desktop.lua).
+The full API is listed at the top of [themes/booth/desktop.lua](themes/booth/desktop.lua).
 
 ## Architecture
 

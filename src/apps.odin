@@ -20,51 +20,6 @@ import "core:time"
 import "core:sys/posix"
 import stbi "vendor:stb/image"
 
-App_Group :: enum {
-	Favourites,
-	Development,
-	Internet,
-	Graphics,
-	Audio_Video,
-	Games,
-	Office,
-	System,
-	Settings,
-	Utilities,
-	Science,
-	Other,
-}
-
-APP_GROUP_NAMES := [App_Group]string {
-	.Favourites  = "FAVOURITES",
-	.Development = "DEVELOPMENT",
-	.Internet    = "INTERNET",
-	.Graphics    = "GRAPHICS",
-	.Audio_Video = "AUDIO & VIDEO",
-	.Games       = "GAMES",
-	.Office      = "OFFICE",
-	.System      = "SYSTEM",
-	.Settings    = "SETTINGS",
-	.Utilities   = "UTILITIES",
-	.Science     = "SCIENCE",
-	.Other       = "OTHER",
-}
-
-App :: struct {
-	id:       string, // desktop file id, e.g. "org.xfce.thunar.desktop"
-	name:     string,
-	exec:     string, // command line, field codes removed (we never pass files or URLs)
-	icon:     string, // Icon= (a theme icon name or an absolute path)
-	terminal: bool,   // run inside a terminal emulator
-	group:    App_Group,
-	cats:     string, // Categories=, for picking favourites
-	keywords: string, // Keywords=, lower case, for the launcher's search
-	program:  string, // the command's program name, lower case ("firefox"), for search
-	wm_class: string, // StartupWMClass=, lower case: the app_id its windows report
-}
-
-APP_ICON_PX :: 128 // icon textures are this square size
-
 // Every visible application, sorted by name, each in one group. Strings are owned by the
 // list (apps_free).
 apps_load :: proc() -> [dynamic]App {
