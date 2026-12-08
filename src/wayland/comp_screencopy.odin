@@ -67,6 +67,7 @@ Capture :: struct {
 	slot_seq:     [MAX_FRAMES]u64,  // which frame each slot's readback holds (when finished)
 	latest:       int,              // the slot holding the newest finished frame (-1: none)
 	latest_seq:   u64,
+	latest_ns:    u64,              // when it finished: only a fresh one is handed out at once
 }
 
 @(private = "file")
@@ -123,8 +124,11 @@ frame_copy :: proc(resource: ^wl.Resource, buffer: ^wl.Resource, with_damage: bo
 	}
 	wl.resource_add_destroy_listener(buffer, &f.buffer_gone)
 	capture_touch()
-	// a finished frame this recorder has not had yet: now
-	if capture.latest >= 0 && capture.latest_seq > f.manager.last_seq do frame_fill(f, capture.latest)
+	// a finished frame this recorder has not had yet, if it is recent: now. (After a pause
+	// the newest copy can be minutes old, from when a recorder last asked: then the next
+	// frame instead.)
+	fresh := capture.latest >= 0 && time_ns() - capture.latest_ns < 50_000_000
+	if fresh && (f.manager == nil || capture.latest_seq > f.manager.last_seq) do frame_fill(f, capture.latest)
 }
 
 // A recorder is at work: keep copying frames out for another second.
@@ -290,7 +294,7 @@ screencopy_finish :: proc(slot: int) {
 	seq := capture.slot_seq[slot]
 	if seq == 0 || seq <= capture.latest_seq || readback[slot].buf == 0 do return
 	capture.slot_seq[slot] = 0
-	capture.latest, capture.latest_seq = slot, seq
+	capture.latest, capture.latest_seq, capture.latest_ns = slot, seq, time_ns()
 	rb := &readback[slot]
 	if !rb.coherent {
 		vk.InvalidateMappedMemoryRanges(r.device, 1, &vk.MappedMemoryRange{sType = .MAPPED_MEMORY_RANGE, memory = rb.mem, size = vk.DeviceSize(vk.WHOLE_SIZE)})
