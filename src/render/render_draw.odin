@@ -29,9 +29,12 @@ Tube_Pass :: struct {
 	draws:   []Draw,         // in the texture's clip space
 }
 
-// A texture that can be drawn into: a workspace's screen.
-tube_texture_create :: proc(w, h: u32) -> Texture_Handle {
-	img, ok := image_try_create(max(w, 1), max(h, 1), COLOR_FORMAT, {.COLOR_ATTACHMENT, .SAMPLED}, {.COLOR})
+// A texture that can be drawn into: a workspace's screen, or a window drawn alone for a
+// recorder (`readable`: it is copied out afterwards, wayland/comp_screencopy.odin).
+tube_texture_create :: proc(w, h: u32, readable := false) -> Texture_Handle {
+	usage := vk.ImageUsageFlags{.COLOR_ATTACHMENT, .SAMPLED}
+	if readable do usage += {.TRANSFER_SRC}
+	img, ok := image_try_create(max(w, 1), max(h, 1), COLOR_FORMAT, usage, {.COLOR})
 	if !ok {
 		log.warnf("out of GPU memory for a %dx%d screen", w, h)
 		return {}

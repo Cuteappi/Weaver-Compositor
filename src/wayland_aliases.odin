@@ -79,6 +79,7 @@ Screencopy_Frame              :: wayland.Screencopy_Frame
 screencopy_init               :: wayland.screencopy_init
 screencopy_shutdown           :: wayland.screencopy_shutdown
 screencopy_wanted             :: wayland.screencopy_wanted
+capture_window_targets        :: wayland.capture_window_targets
 screencopy_record             :: wayland.screencopy_record
 screencopy_finish             :: wayland.screencopy_finish
 BTN_LEFT                      :: wayland.BTN_LEFT

@@ -201,9 +201,11 @@ xdg_surface_commit :: proc(x: ^Xdg_Surface) {
 		if has_buffer && !t.mapped && x.configured {
 			t.mapped = true
 			push_window_event(.Mapped, t.window)
+			toplevel_list_mapped(t.window) // recorders can now pick it (comp_image_copy.odin)
 		} else if !has_buffer && t.mapped {
 			// Unmapped: the client must redo the initial commit/configure handshake.
 			hooks.window_closing(t.window) // keep its last picture for the close animation
+			toplevel_list_closed(t.window)
 			t.mapped = false
 			x.initial_commit = false
 			x.configured = false
@@ -281,6 +283,7 @@ toplevel_destroyed :: proc "c" (resource: ^wl.Resource) {
 	context = base.g_context
 	t := toplevel_from(resource)
 	hooks.window_closing(t.window) // keeps the last picture for the close animation
+	toplevel_list_closed(t.window)
 	seat_toplevel_destroyed(t) // focus may sit on its surface, which can outlive the role
 	if t.xdg != nil {
 		t.xdg.toplevel = nil
@@ -302,6 +305,7 @@ toplevel_set_title :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, titl
 	delete(t.title)
 	t.title = strings.clone_from_cstring(title)
 	push_window_event(.Title_Changed, t.window)
+	toplevel_list_changed(t.window)
 }
 
 @(private = "file")
@@ -310,6 +314,7 @@ toplevel_set_app_id :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, app
 	t := toplevel_from(resource)
 	delete(t.app_id)
 	t.app_id = strings.clone_from_cstring(app_id)
+	toplevel_list_changed(t.window)
 }
 
 // A client asks to (un)maximize or (un)fullscreen: the engine decides, then calls

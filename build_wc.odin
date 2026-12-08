@@ -42,6 +42,9 @@ PROTOCOLS := [?][2]string {
 	{WL_PROTOCOLS + "/staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml", "drm_syncobj"},
 	{"protocols/wlr-screencopy-unstable-v1.xml", "screencopy"},
 	{WL_PROTOCOLS + "/unstable/xdg-output/xdg-output-unstable-v1.xml", "xdg_output"},
+	{WL_PROTOCOLS + "/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml", "foreign_toplevel_list"},
+	{WL_PROTOCOLS + "/staging/ext-image-capture-source/ext-image-capture-source-v1.xml", "image_capture_source"},
+	{WL_PROTOCOLS + "/staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml", "image_copy_capture"},
 }
 
 // One SPIR-V file per entry point: shaders/<module>.slang, entry, stage, build/shaders/<out>.spv

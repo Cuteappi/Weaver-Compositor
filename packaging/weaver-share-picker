@@ -1,0 +1,31 @@
+#!/bin/sh
+# What to share, for xdg-desktop-portal-wlr in a WC session (packaging/xdpw-WC.conf). The
+# portal writes the choices to stdin, one per line ("Monitor: WC-1 ..." for the whole booth,
+# "Window: <title> (<id>)" for each window, if the app asked for windows too) and reads the
+# chosen line back from stdout. Nothing printed: the sharing is cancelled.
+#
+# One choice (an app that shares screens only, like OBS's screen capture): taken without
+# asking. Several: a menu, from the first launcher found.
+
+choices=$(cat)
+[ -n "$choices" ] || exit 0
+if [ "$(printf '%s\n' "$choices" | wc -l)" -le 1 ]; then
+	printf '%s\n' "$choices"
+	exit 0
+fi
+
+prompt='Share: '
+if command -v fuzzel >/dev/null 2>&1; then
+	printf '%s\n' "$choices" | fuzzel --dmenu --lines 10 --width 60 --prompt "$prompt"
+elif command -v wofi >/dev/null 2>&1; then
+	printf '%s\n' "$choices" | wofi --dmenu --prompt "$prompt"
+elif command -v rofi >/dev/null 2>&1; then
+	printf '%s\n' "$choices" | rofi -dmenu -p "$prompt"
+elif command -v bemenu >/dev/null 2>&1; then
+	printf '%s\n' "$choices" | bemenu --prompt "$prompt"
+elif command -v wmenu >/dev/null 2>&1; then
+	printf '%s\n' "$choices" | wmenu -p "$prompt" -l 10
+else
+	# no menu to ask with: the whole booth
+	printf '%s\n' "$choices" | head -n 1
+fi

@@ -348,13 +348,22 @@ other one, each frame is copied there: into a linear buffer in system memory tha
 display GPU reads (one GPU copy), or, if its driver will not take that, by the CPU into a
 dumb buffer (a few ms a frame). `--at T output:eDP-1` simulates a hotplug for testing.
 
-### Screen recording (OBS) and screenshots
+### Screen and window recording (OBS, streaming) and screenshots
 
-WC speaks `wlr-screencopy`, so `grim` and `wf-recorder` work inside it directly. OBS and browsers go
-through the desktop portal: install `xdg-desktop-portal-wlr`. The package routes a WC session's
-screen-capture requests to it (`wc-portals.conf`) and has it share WC's one output without a picker.
-In OBS, add a **Screen Capture (PipeWire)** source (not Video Capture Device: that lists cameras).
-Frames are copied off the GPU a frame or two late, never stalling the compositor.
+WC speaks `wlr-screencopy` and `ext-image-copy-capture` (with `ext-foreign-toplevel-list`, the
+list of windows), so `grim` and `wf-recorder` work inside it directly; `grim -T <identifier>`
+captures one window. OBS, browsers and calls (Discord, Meet) go through the desktop portal:
+install `xdg-desktop-portal-wlr` (0.8 or newer for windows). The package routes a WC session's
+capture requests to it (`wc-portals.conf`). An app that shares screens only gets WC's one output
+without a question; one that can share windows too gets a menu of the booth and each window
+(`weaver-share-picker`, with `fuzzel`, or wofi, rofi, bemenu, wmenu).
+
+In OBS, add **Screen Capture (PipeWire)** for the whole booth or **Window Capture (PipeWire)**
+for one window (not Video Capture Device: that lists cameras); streaming from OBS works the
+same. A captured window is drawn again for the recorder alone and flat, at its own size, so
+it looks like the app does, not like the booth's CRT, and keeps updating at full rate even
+while its screen is out of view. Frames are copied off the GPU a frame or two late, never
+stalling the compositor, and the recorder gets every frame WC draws.
 
 ### Installing it as a login session (Arch)
 
@@ -575,4 +584,4 @@ debug build.
 - Validation layers 1.4.363 crash on disjoint DRM-modifier images (their bug: they index
   `VK_IMAGE_ASPECT_MEMORY_PLANE_i_BIT_EXT` into a 3-entry table), so the split-plane
   dma-buf case is tested without them (`NO_SPLIT=1` skips it under validation).
-- One output: multi-monitor, screen capture and session lock are on the roadmap (PLAN.md).
+- One output: multi-monitor and session lock are on the roadmap (PLAN.md).

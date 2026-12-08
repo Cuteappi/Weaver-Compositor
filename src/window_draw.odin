@@ -241,3 +241,32 @@ scene_build_windows :: proc() {
 		}
 	}
 }
+
+// ---------------------------------------------------------------------------- capture
+
+// Windows a recorder captures on their own (OBS, a browser sharing one window: wayland/
+// comp_image_copy.odin). The booth only ever shows a window bent onto a lit CRT, so each
+// is drawn again, alone and flat, one texel per pixel, into a picture of its own that is
+// copied out at the end of the frame. Its surfaces count as shown, so the client keeps
+// drawing at full rate even while its screen is out of view.
+capture_tube_passes :: proc(out: ^[dynamic]Tube_Pass) {
+	for t in capture_window_targets() {
+		items := make([dynamic]Surface_Item, context.temp_allocator)
+		window_items(t.window, &items)
+		draws := make([dynamic]Draw, 0, len(items), context.temp_allocator)
+		size := Vec2{f32(t.size.x), f32(t.size.y)}
+		for it in items {
+			if it.surface != nil {
+				s := (^Surface)(it.surface)
+				s.on_screen_seq, s.shown_seq = scene.build_seq, scene.build_seq
+			}
+			append(&draws, Draw {
+				mesh = &scene.quad, model = target_quad(size, it.rect.x, it.rect.y, it.rect.z, it.rect.w), clip_space = true,
+				uv_rect = it.uv, texture = it.texture, effect = .Screen, sampler = .Nearest,
+				color = {it.rect.x, it.rect.y, it.rect.z, it.rect.w},
+				opacity = 1, extra = {1, 0, 0}, // fully shown, square corners, no CRT look
+			})
+		}
+		append(out, Tube_Pass{texture = t.texture, draws = draws[:]})
+	}
+}

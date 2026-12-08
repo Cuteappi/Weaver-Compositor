@@ -30,7 +30,8 @@ optdepends=(
 	'foot: the default terminal (MOD+Q; set WC_TERMINAL for another)'
 	'ffmpeg: Deck B plays your ~/Music'
 	'adwaita-cursors: a cursor theme for the console session'
-	'xdg-desktop-portal-wlr: screen recording and sharing (OBS, browsers) in a WC session'
+	'xdg-desktop-portal-wlr: screen and window recording and sharing (OBS, browsers) in a WC session (0.8 or newer for windows)'
+	'fuzzel: the menu that asks which window to share (or wofi, rofi, bemenu, wmenu)'
 )
 options=(!debug)
 backup=(etc/xdg/xdg-desktop-portal-wlr/WC)
@@ -78,5 +79,6 @@ package() {
 	install -Dm644 assets/fonts/Doto-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Doto-OFL.txt"
 	install -Dm644 packaging/wc-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/wc-portals.conf"
 	install -Dm644 packaging/xdpw-WC.conf "$pkgdir/etc/xdg/xdg-desktop-portal-wlr/WC"
+	install -Dm755 packaging/weaver-share-picker "$pkgdir/usr/lib/weaver/weaver-share-picker"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

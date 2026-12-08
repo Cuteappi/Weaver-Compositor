@@ -1,6 +1,12 @@
-// Screen capture for recorders and screenshot tools: wlr-screencopy (what OBS reaches through
-// xdg-desktop-portal-wlr, and what grim and wf-recorder use directly), plus xdg-output,
-// which the portal needs to name the output.
+// Screen and window capture for recorders and screenshot tools. Two protocols ask for
+// frames, both served from the same copies:
+//
+//   wlr-screencopy (here)                  grim, wf-recorder, older portals: the output only
+//   ext-image-copy-capture (comp_image_copy.odin)
+//                                          xdg-desktop-portal-wlr (OBS, browsers sharing a
+//                                          screen or a window): the output or one window
+//
+// plus xdg-output, which the portal needs to name the output.
 //
 // The conversation, for each frame a client wants:
 //
@@ -22,6 +28,11 @@
 // is answered at once from the newest finished frame it has not had yet: the recorder gets
 // every frame WC draws.
 //
+// What is copied is a *stream*: the output (the finished frame, as shown), or one window.
+// The booth shows windows on curved CRTs, lit and reflected, so a window's own picture is
+// never on screen as such: a captured window is drawn alone, flat, into a picture of its
+// own size (window_draw.odin capture_tube_passes), and that is copied out.
+//
 // Only wl_shm buffers (memory the client shares with us): the portal and grim fall back to
 // them when no dma-buf format is offered.
 package wayland
@@ -34,6 +45,158 @@ import vk "vendor:vulkan"
 import "packages:wl"
 
 SCREENCOPY_FORMAT :: u32(wl.Wl_Shm_Format.Xrgb8888) // B, G, R, X bytes: what our swap images hold
+
+// ---------------------------------------------------------------------------- streams
+
+// Per frame slot: the finished picture in host memory (see the top of the file).
+@(private = "file")
+Readback :: struct {
+	buf:      vk.Buffer,
+	mem:      vk.DeviceMemory,
+	mapped:   [^]u8,
+	size:     [2]u32,
+	coherent: bool,
+}
+
+Stream :: struct {
+	window:       Window,           // {}: the output
+	texture:      Texture_Handle,   // a window's picture, drawn for the capture
+	size:         [2]u32,           // the picture's size (a window's; the output's is the swap extent)
+	readback:     [MAX_FRAMES]Readback,
+	active_until: u64,              // copy every frame out until then (a second after the last request)
+	seq:          u64,              // frames copied out so far
+	slot_seq:     [MAX_FRAMES]u64,  // which frame each slot's readback holds (when finished)
+	latest:       int,              // the slot holding the newest finished frame (-1: none)
+	latest_seq:   u64,
+	latest_ns:    u64,              // when it finished: only a fresh one is handed out at once
+	users:        int,              // capture sessions on it (window streams)
+	gone_after:   u64,              // unused: freed once the GPU passes this submission
+}
+
+@(private = "file")
+output_stream := Stream{latest = -1}
+
+@(private = "file")
+window_streams: [dynamic]^Stream
+
+@(private = "file")
+dying: [dynamic]^Stream // unused window streams a submitted frame may still copy into
+
+// The stream of the output.
+stream_output :: proc() -> ^Stream {
+	return &output_stream
+}
+
+// The stream of window `w`, made if needed. Its user (a capture session) releases it with
+// stream_release.
+stream_window_acquire :: proc(w: Window) -> ^Stream {
+	for s in window_streams {
+		if s.window == w {
+			s.users += 1
+			return s
+		}
+	}
+	s := new(Stream)
+	s^ = {window = w, latest = -1, users = 1}
+	append(&window_streams, s)
+	return s
+}
+
+stream_release :: proc(s: ^Stream) {
+	if s == &output_stream do return
+	s.users -= 1
+	if s.users > 0 do return
+	for x, i in window_streams do if x == s { ordered_remove(&window_streams, i); break }
+	texture_release(s.texture)
+	s.texture = {}
+	s.gone_after = r.submitted
+	append(&dying, s)
+}
+
+// A recorder is at work on `s`: keep copying its frames out for another second.
+stream_touch :: proc(s: ^Stream) {
+	s.active_until = time_ns() + 1_000_000_000
+}
+
+// The newest finished frame of `s`, if it is recent and newer than `last_seq` (the newest a
+// recorder already had). (After a pause the newest copy can be minutes old, from when a
+// recorder last asked: then the next frame instead.)
+stream_fresh :: proc(s: ^Stream, last_seq: u64) -> (slot: int, ok: bool) {
+	if s.latest < 0 || time_ns() - s.latest_ns >= 50_000_000 || s.latest_seq <= last_seq do return -1, false
+	return s.latest, true
+}
+
+// Copies `region` (x, y, w, h) of the frame in slot `slot` into a client's wl_shm buffer.
+// False if the buffer does not fit (the caller tells the client the copy failed).
+stream_copy :: proc(s: ^Stream, slot: int, buffer: ^wl.Resource, region: [4]i32) -> bool {
+	rb := &s.readback[slot]
+	x, y, w, h := region[0], region[1], region[2], region[3]
+	if buffer == nil || x < 0 || y < 0 || x + w > i32(rb.size.x) || y + h > i32(rb.size.y) do return false
+	b := wl.shmem_buffer_get(buffer)
+	if b == nil || wl.shmem_buffer_get_width(b) != w || wl.shmem_buffer_get_height(b) != h do return false
+	stride := int(wl.shmem_buffer_get_stride(b))
+	dst := cast([^]u8)wl.shmem_buffer_get_data(b)
+	row := int(w) * 4
+	wl.shmem_buffer_begin_access(b)
+	if stride == row && x == 0 && w == i32(rb.size.x) {
+		copy(dst[:row * int(h)], rb.mapped[int(y) * row:][:row * int(h)]) // one block
+	} else {
+		for j in 0 ..< int(h) {
+			src := (int(y) + j) * int(rb.size.x) * 4 + int(x) * 4
+			copy(dst[j * stride:][:row], rb.mapped[src:][:row])
+		}
+	}
+	wl.shmem_buffer_end_access(b)
+	return true
+}
+
+// Is a recorder at work on `s`? (It asked within the last second, or a copy waits.)
+@(private = "file")
+stream_wanted :: proc(s: ^Stream) -> bool {
+	if time_ns() < s.active_until do return true
+	if s == &output_stream {
+		for f in frames do if f.state == .Queued do return true
+	}
+	return image_copy_waiting(s)
+}
+
+// A window a recorder captures, to be drawn alone this frame (window_draw.odin).
+Capture_Target :: struct {
+	window:  Window,
+	texture: Texture_Handle,
+	size:    [2]i32,
+}
+
+// The windows to draw for recorders this frame, each with the picture to draw it into (made
+// or remade here at the window's current size; a new size is announced to the recorders).
+capture_window_targets :: proc() -> []Capture_Target {
+	out := make([dynamic]Capture_Target, context.temp_allocator)
+	for s in window_streams {
+		if !stream_wanted(s) || !window_is_mapped(s.window) do continue
+		size := window_size(s.window)
+		if size.x <= 0 || size.y <= 0 do continue
+		if s.size != {u32(size.x), u32(size.y)} || texture_get(s.texture) == nil {
+			texture_release(s.texture)
+			s.texture = tube_texture_create(u32(size.x), u32(size.y), readable = true)
+			resized := s.size != {} && s.size != {u32(size.x), u32(size.y)}
+			s.size = {u32(size.x), u32(size.y)}
+			if resized do image_copy_resized(s)
+		}
+		if texture_get(s.texture) == nil do continue
+		append(&out, Capture_Target{s.window, s.texture, size})
+	}
+	return out[:]
+}
+
+// The size a capture of `s` has: the output's, or the window's (before its first frame:
+// its current size).
+stream_size :: proc(s: ^Stream) -> [2]i32 {
+	if s == &output_stream do return comp.output_size
+	if s.size != {} do return {i32(s.size.x), i32(s.size.y)}
+	return window_size(s.window)
+}
+
+// ---------------------------------------------------------------------------- wlr-screencopy
 
 Screencopy_State :: enum {
 	Offered, // buffer events sent, waiting for copy
@@ -59,34 +222,6 @@ Screencopy_Manager :: struct {
 
 @(private = "file")
 frames: [dynamic]^Screencopy_Frame
-
-@(private = "file")
-Capture :: struct {
-	active_until: u64,              // copy every frame out until then (a second after the last request)
-	seq:          u64,              // frames copied out so far
-	slot_seq:     [MAX_FRAMES]u64,  // which frame each slot's readback holds (when finished)
-	latest:       int,              // the slot holding the newest finished frame (-1: none)
-	latest_seq:   u64,
-	latest_ns:    u64,              // when it finished: only a fresh one is handed out at once
-}
-
-@(private = "file")
-capture := Capture{latest = -1}
-
-// Per frame slot: the finished picture in host memory (see the top of the file).
-@(private = "file")
-Readback :: struct {
-	buf:      vk.Buffer,
-	mem:      vk.DeviceMemory,
-	mapped:   [^]u8,
-	size:     [2]u32,
-	coherent: bool,
-}
-
-@(private = "file")
-readback: [MAX_FRAMES]Readback
-
-// ---------------------------------------------------------------------------- protocol
 
 @(private = "file")
 frame_impl := wl.Zwlr_Screencopy_Frame_V1_Requests {
@@ -123,18 +258,10 @@ frame_copy :: proc(resource: ^wl.Resource, buffer: ^wl.Resource, with_damage: bo
 		f.buffer = nil
 	}
 	wl.resource_add_destroy_listener(buffer, &f.buffer_gone)
-	capture_touch()
-	// a finished frame this recorder has not had yet, if it is recent: now. (After a pause
-	// the newest copy can be minutes old, from when a recorder last asked: then the next
-	// frame instead.)
-	fresh := capture.latest >= 0 && time_ns() - capture.latest_ns < 50_000_000
-	if fresh && (f.manager == nil || capture.latest_seq > f.manager.last_seq) do frame_fill(f, capture.latest)
-}
-
-// A recorder is at work: keep copying frames out for another second.
-@(private = "file")
-capture_touch :: proc() {
-	capture.active_until = time_ns() + 1_000_000_000
+	stream_touch(&output_stream)
+	// a finished frame this recorder has not had yet: now
+	last := f.manager.last_seq if f.manager != nil else 0
+	if slot, ok := stream_fresh(&output_stream, last); ok do frame_fill(f, slot)
 }
 
 @(private = "file")
@@ -155,7 +282,7 @@ new_frame :: proc(client: ^wl.Client, manager: ^wl.Resource, id: u32, region: [4
 	f := new(Screencopy_Frame)
 	f.resource, f.region = res, region
 	f.manager = (^Screencopy_Manager)(wl.resource_get_user_data(manager))
-	capture_touch()
+	stream_touch(&output_stream)
 	wl.resource_set_implementation(res, &frame_impl, f, frame_destroyed)
 	append(&frames, f)
 	if region[2] <= 0 || region[3] <= 0 {
@@ -196,6 +323,27 @@ bind_screencopy :: proc "c" (client: ^wl.Client, data: rawptr, version: u32, id:
 		free(m)
 	})
 }
+
+// Fills a queued frame's buffer from the output stream's slot `slot` and tells the client.
+@(private = "file")
+frame_fill :: proc(f: ^Screencopy_Frame, slot: int) {
+	f.state = .Done
+	if f.manager != nil do f.manager.last_seq = output_stream.latest_seq
+	ok := f.buffer != nil && stream_copy(&output_stream, slot, f.buffer, f.region)
+	if f.buffer != nil do wl.listener_detach(&f.buffer_gone)
+	f.buffer = nil
+	if !ok {
+		wl.zwlr_screencopy_frame_v1_send_failed(f.resource)
+		return
+	}
+	ts, _ := linux.clock_gettime(.MONOTONIC)
+	wl.zwlr_screencopy_frame_v1_send_flags(f.resource, 0)
+	if f.with_damage do wl.zwlr_screencopy_frame_v1_send_damage(f.resource, 0, 0, u32(f.region[2]), u32(f.region[3]))
+	sec := u64(ts.time_sec)
+	wl.zwlr_screencopy_frame_v1_send_ready(f.resource, u32(sec >> 32), u32(sec), u32(ts.time_nsec))
+}
+
+// ---------------------------------------------------------------------------- xdg-output
 
 // xdg-output: the output's name and its size in the desktop's coordinates (one output, at 0,0).
 @(private = "file")
@@ -240,103 +388,133 @@ bind_xdg_output :: proc "c" (client: ^wl.Client, data: rawptr, version: u32, id:
 screencopy_init :: proc() {
 	wl.global_create(comp.display, &wl.zwlr_screencopy_manager_v1_interface, 3, nil, bind_screencopy)
 	wl.global_create(comp.display, &wl.zxdg_output_manager_v1_interface, 3, nil, bind_xdg_output)
+	image_copy_init()
 }
 
 screencopy_shutdown :: proc() {
 	delete(frames)
+	image_copy_shutdown()
 	vk.DeviceWaitIdle(r.device)
-	for &rb in readback do readback_free(&rb)
-	capture = {latest = -1}
+	for &rb in output_stream.readback do readback_free(&rb)
+	output_stream = {latest = -1}
+	for s in window_streams do append(&dying, s)
+	clear(&window_streams)
+	for s in dying {
+		texture_release(s.texture)
+		for &rb in s.readback do readback_free(&rb)
+		free(s)
+	}
+	delete(window_streams)
+	delete(dying)
 }
 
 // ---------------------------------------------------------------------------- the copy
 
 // Is a recorder at work? (The main loop then renders at full rate instead of idling.)
 screencopy_wanted :: proc() -> bool {
-	for f in frames do if f.state == .Queued do return true
-	return time_ns() < capture.active_until
+	if stream_wanted(&output_stream) do return true
+	for s in window_streams do if stream_wanted(s) do return true
+	return false
 }
 
-// Records, at the end of this frame, a copy of the finished image (`image`, in layout
-// `from`) into this slot's readback buffer, while a recorder is at work. Leaves the image
-// in TRANSFER_SRC_OPTIMAL and returns true if it recorded one (the caller then hands the
-// image to the display from that layout).
+// Records, at the end of this frame, copies of the finished pictures recorders want into
+// this slot's readback buffers: the output's (`image`, the swap image, in layout `from`) and
+// each captured window's (drawn earlier in the frame: window_draw.odin). Leaves the swap
+// image in TRANSFER_SRC_OPTIMAL and returns true if it copied it (the caller then hands it
+// to the display from that layout).
 screencopy_record :: proc(cmd: vk.CommandBuffer, image: vk.Image, from: vk.ImageLayout, src_stage: vk.PipelineStageFlags2, src_access: vk.AccessFlags2) -> bool {
-	if !screencopy_wanted() do return false
-	slot := r.frame_slot
-	rb := &readback[slot]
-	w, h := r.swap_extent.width, r.swap_extent.height
-	if rb.size != {w, h} {
-		readback_free(rb) // (this slot's previous frame is finished: frame_begin waited for it)
-		if capture.latest == slot do capture.latest = -1
-		if !readback_alloc(rb, w, h) do return false
+	any := false
+	output := false
+	if stream_wanted(&output_stream) {
+		w, h := r.swap_extent.width, r.swap_extent.height
+		if record_copy(cmd, &output_stream, image, {w, h}) {
+			transition(cmd, image, from, .TRANSFER_SRC_OPTIMAL, src_stage, src_access, {.COPY}, {.TRANSFER_READ})
+			copy_image(cmd, &output_stream, image, {w, h})
+			output, any = true, true
+		}
 	}
-	transition(cmd, image, from, .TRANSFER_SRC_OPTIMAL, src_stage, src_access, {.COPY}, {.TRANSFER_READ})
-	region := vk.BufferImageCopy{imageSubresource = {aspectMask = {.COLOR}, layerCount = 1}, imageExtent = {w, h, 1}}
-	vk.CmdCopyImageToBuffer(cmd, image, .TRANSFER_SRC_OPTIMAL, rb.buf, 1, &region)
-	vk.CmdPipelineBarrier2(cmd, &vk.DependencyInfo {
-		sType = .DEPENDENCY_INFO, memoryBarrierCount = 1,
-		pMemoryBarriers = &vk.MemoryBarrier2 {
-			sType = .MEMORY_BARRIER_2, srcStageMask = {.COPY}, srcAccessMask = {.TRANSFER_WRITE},
-			dstStageMask = {.HOST}, dstAccessMask = {.HOST_READ},
-		},
-	})
-	// this slot is being written again: it is not a finished frame until its fence says so
-	if capture.latest == slot do capture.latest = -1
-	capture.seq += 1
-	capture.slot_seq[slot] = capture.seq
+	for s in window_streams {
+		tex := texture_get(s.texture)
+		if tex == nil || !stream_wanted(s) || !window_is_mapped(s.window) do continue
+		size := [2]u32{tex.image.width, tex.image.height}
+		if !record_copy(cmd, s, tex.image.image, size) do continue
+		// drawn this frame by the screen pass, which left it ready for sampling
+		transition(cmd, tex.image.image, .SHADER_READ_ONLY_OPTIMAL, .TRANSFER_SRC_OPTIMAL,
+			{.COLOR_ATTACHMENT_OUTPUT, .FRAGMENT_SHADER}, {.COLOR_ATTACHMENT_WRITE}, {.COPY}, {.TRANSFER_READ})
+		copy_image(cmd, s, tex.image.image, size)
+		transition(cmd, tex.image.image, .TRANSFER_SRC_OPTIMAL, .SHADER_READ_ONLY_OPTIMAL,
+			{.COPY}, {}, {.FRAGMENT_SHADER}, {.SHADER_SAMPLED_READ})
+		any = true
+	}
+	if any {
+		vk.CmdPipelineBarrier2(cmd, &vk.DependencyInfo {
+			sType = .DEPENDENCY_INFO, memoryBarrierCount = 1,
+			pMemoryBarriers = &vk.MemoryBarrier2 {
+				sType = .MEMORY_BARRIER_2, srcStageMask = {.COPY}, srcAccessMask = {.TRANSFER_WRITE},
+				dstStageMask = {.HOST}, dstAccessMask = {.HOST_READ},
+			},
+		})
+	}
+	return output
+}
+
+// Readies this slot's readback of `s` for a `size` picture; false if there is no memory.
+@(private = "file")
+record_copy :: proc(cmd: vk.CommandBuffer, s: ^Stream, image: vk.Image, size: [2]u32) -> bool {
+	slot := r.frame_slot
+	rb := &s.readback[slot]
+	if rb.size != size {
+		readback_free(rb) // (this slot's previous frame is finished: frame_begin waited for it)
+		if s.latest == slot do s.latest = -1
+		if !readback_alloc(rb, size.x, size.y) do return false
+	}
 	return true
 }
 
-// Frame slot `slot` is finished (frame_begin waited for its fence): if it holds a copied
-// frame, that is now the newest, and the recorders waiting for one get it.
+@(private = "file")
+copy_image :: proc(cmd: vk.CommandBuffer, s: ^Stream, image: vk.Image, size: [2]u32) {
+	slot := r.frame_slot
+	region := vk.BufferImageCopy{imageSubresource = {aspectMask = {.COLOR}, layerCount = 1}, imageExtent = {size.x, size.y, 1}}
+	vk.CmdCopyImageToBuffer(cmd, image, .TRANSFER_SRC_OPTIMAL, s.readback[slot].buf, 1, &region)
+	// this slot is being written again: it is not a finished frame until its fence says so
+	if s.latest == slot do s.latest = -1
+	s.seq += 1
+	s.slot_seq[slot] = s.seq
+}
+
+// Frame slot `slot` is finished (frame_begin waited for its fence): each stream it holds a
+// copy of has a new newest frame, and the recorders waiting for one get it.
 screencopy_finish :: proc(slot: int) {
-	seq := capture.slot_seq[slot]
-	if seq == 0 || seq <= capture.latest_seq || readback[slot].buf == 0 do return
-	capture.slot_seq[slot] = 0
-	capture.latest, capture.latest_seq, capture.latest_ns = slot, seq, time_ns()
-	rb := &readback[slot]
+	if stream_finish(&output_stream, slot) {
+		for f in frames do if f.state == .Queued && (f.manager == nil || f.manager.last_seq < output_stream.latest_seq) do frame_fill(f, slot)
+		image_copy_finished(&output_stream, slot)
+	}
+	for s in window_streams do if stream_finish(s, slot) do image_copy_finished(s, slot)
+	// unused window streams the GPU is done with
+	if len(dying) > 0 {
+		done: u64
+		vk.GetSemaphoreCounterValue(r.device, r.timeline, &done)
+		for i := len(dying) - 1; i >= 0; i -= 1 {
+			s := dying[i]
+			if s.gone_after > done do continue
+			for &rb in s.readback do readback_free(&rb)
+			free(s)
+			unordered_remove(&dying, i)
+		}
+	}
+}
+
+@(private = "file")
+stream_finish :: proc(s: ^Stream, slot: int) -> bool {
+	seq := s.slot_seq[slot]
+	if seq == 0 || seq <= s.latest_seq || s.readback[slot].buf == 0 do return false
+	s.slot_seq[slot] = 0
+	s.latest, s.latest_seq, s.latest_ns = slot, seq, time_ns()
+	rb := &s.readback[slot]
 	if !rb.coherent {
 		vk.InvalidateMappedMemoryRanges(r.device, 1, &vk.MappedMemoryRange{sType = .MAPPED_MEMORY_RANGE, memory = rb.mem, size = vk.DeviceSize(vk.WHOLE_SIZE)})
 	}
-	for f in frames do if f.state == .Queued && (f.manager == nil || f.manager.last_seq < seq) do frame_fill(f, slot)
-}
-
-// Fills a queued frame's buffer from slot `slot`'s readback and tells the client.
-@(private = "file")
-frame_fill :: proc(f: ^Screencopy_Frame, slot: int) {
-	rb := &readback[slot]
-	f.state = .Done
-	if f.manager != nil do f.manager.last_seq = capture.latest_seq
-	x, y, w, h := f.region[0], f.region[1], f.region[2], f.region[3]
-	ok := f.buffer != nil && x + w <= i32(rb.size.x) && y + h <= i32(rb.size.y)
-	if ok {
-		b := wl.shmem_buffer_get(f.buffer)
-		stride := int(wl.shmem_buffer_get_stride(b))
-		dst := cast([^]u8)wl.shmem_buffer_get_data(b)
-		row := int(w) * 4
-		wl.shmem_buffer_begin_access(b)
-		if stride == row && x == 0 && w == i32(rb.size.x) {
-			copy(dst[:row * int(h)], rb.mapped[int(y) * row:][:row * int(h)]) // one block
-		} else {
-			for j in 0 ..< int(h) {
-				src := (int(y) + j) * int(rb.size.x) * 4 + int(x) * 4
-				copy(dst[j * stride:][:row], rb.mapped[src:][:row])
-			}
-		}
-		wl.shmem_buffer_end_access(b)
-		wl.listener_detach(&f.buffer_gone)
-	}
-	f.buffer = nil
-	if !ok {
-		wl.zwlr_screencopy_frame_v1_send_failed(f.resource)
-		return
-	}
-	ts, _ := linux.clock_gettime(.MONOTONIC)
-	wl.zwlr_screencopy_frame_v1_send_flags(f.resource, 0)
-	if f.with_damage do wl.zwlr_screencopy_frame_v1_send_damage(f.resource, 0, 0, u32(w), u32(h))
-	sec := u64(ts.time_sec)
-	wl.zwlr_screencopy_frame_v1_send_ready(f.resource, u32(sec >> 32), u32(sec), u32(ts.time_nsec))
+	return true
 }
 
 @(private = "file")

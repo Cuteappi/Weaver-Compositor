@@ -476,6 +476,7 @@ screens_tube_passes :: proc() -> []Tube_Pass {
 	for &ws in scene.workspaces {
 		if texture_get(ws.screen.tube) != nil && !ws.screen.tube_skip do append(&out, Tube_Pass{texture = ws.screen.tube, draws = ws.screen.draws[:]})
 	}
+	capture_tube_passes(&out) // windows recorders capture on their own
 	return out[:]
 }
 
