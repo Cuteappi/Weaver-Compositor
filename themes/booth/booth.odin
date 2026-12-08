@@ -1,6 +1,6 @@
 // The neon terminal booth (default theme): a rusted, curved console of CRT monitors in a
 // rainy alley. Every monitor is a workspace; flying to one frames its screen at exactly
-// 1:1 so the window on it is pixel-perfect. Materials live in themes/booth/booth.slang and the
+// 1:1 so the window on it is pixel-perfect. Materials live in themes/booth/shaders/booth.slang and the
 // modelling kit in model.odin.
 //
 // Layout coordinates are "arc" coordinates: x runs along the console's curve (m), y is
