@@ -273,11 +273,22 @@ odin run build_wc.odin -file               # debug build (validation layers on i
 odin run build_wc.odin -file -- release    # optimized
 odin run build_wc.odin -file -- asan       # AddressSanitizer
 odin run build_wc.odin -file -- test       # unit tests
+odin run build_wc.odin -file -- theme      # only the theme library: a running WC swaps it in
 
 ./build/wc                         # runs as a window inside your compositor
 ./build/wc --exec foot --exec "firefox --new-instance"
 WAYLAND_DISPLAY=wayland-0 foot     # or connect clients yourself (the socket is printed)
 ```
+
+### Working on the theme, live
+
+The booth (everything that makes WC look like a neon terminal booth: the models, props,
+TVs, radio, gun, physics props, their shader and script) is a **theme**: its own package in
+`themes/booth/`, built as a shared library, `build/themes/booth.so`. WC loads it at
+startup and watches it: edit anything in `themes/booth/`, run
+`odin run build_wc.odin -file -- theme`, and the running WC swaps the new booth in within a
+second, keeping your windows, workspaces and camera. (Theme state, such as the radio station
+or the lights, starts fresh. Shader changes still need a full build.)
 
 From a desktop, WC runs **nested** (as an SDL3/Vulkan window inside Hyprland or another
 compositor), so a crash only closes a window.
@@ -462,6 +473,26 @@ clients ─▶ packages/wl (own server) ─▶ compositor (surfaces, xdg, seat) 
                                   ▼
              renderer (Vulkan) ◀── scene (booth, screens, camera) ◀── Lua script / editor
 ```
+
+The repository:
+
+| Folder | What |
+|---|---|
+| `src/` | WC itself (package `wc`): the compositor, scene, tiling, renderer, display backends |
+| `src/core/` | what WC and its themes share (package `core`): maths, mesh builders, render and scene types, and the theme interface (`theme.odin`) |
+| `themes/booth/` | the booth theme (package `booth`), built as `build/themes/booth.so` and reloaded while WC runs |
+| `packages/wl/` | WC's own Wayland server library and the generated protocol code |
+| `packages/bindings/` | bindings to C libraries: libdrm, libinput, libseat, xkbcommon, Box3D |
+| `shaders/` | the Slang shaders (the booth's materials are `themes/booth/booth.slang`) |
+| `../WC-docs/` | the documentation and courses (a sibling folder) |
+
+**WC and the theme** never import each other's code. WC hands the theme a `Host_API` (the
+scene, the fonts, and the services it may call: textures, meshes, the camera, the OSD,
+apps, Bluetooth...), and the theme hands back a `Theme_API` (its entry points: init, update,
+draw, paint a screen, props, the gun, the drawers, the TVs' shape). Each side keeps procedure
+variables named like the other side's procedures (`themes/booth/host.odin`,
+`src/theme_link.odin`), so calls read as ordinary calls; and since the theme is reached only
+through these tables, WC can load a new build of it while running.
 
 - `packages/wl/`: the Wayland server library. `server.odin` holds the display, clients, the
   wire format, resources and globals. `loop.odin` is the epoll loop and `shmem.odin` is

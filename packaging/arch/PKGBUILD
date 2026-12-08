@@ -9,6 +9,7 @@
 # Installs:
 #   /usr/bin/weaver                            the compositor (not "wc": that is coreutils' word count)
 #   /usr/bin/weaver-session                    the login-session wrapper (log, environment)
+#   /usr/lib/weaver/themes/booth.so            the booth theme (WC loads it at startup)
 #   /usr/share/wayland-sessions/weaver.desktop the entry display managers list (tuigreet: F3)
 #   /usr/share/weaver/desktop.lua              the default desktop script
 #   /usr/share/weaver/fonts/Michroma-Regular.ttf the TV cases' lettering (SIL OFL 1.1)
@@ -58,6 +59,7 @@ build() {
 package() {
 	cd "$srcdir/wc"
 	install -Dm755 build/wc "$pkgdir/usr/bin/weaver"
+	install -Dm755 build/themes/booth.so "$pkgdir/usr/lib/weaver/themes/booth.so"
 	install -Dm755 packaging/weaver-session "$pkgdir/usr/bin/weaver-session"
 	install -Dm644 packaging/weaver.desktop "$pkgdir/usr/share/wayland-sessions/weaver.desktop"
 	install -Dm644 themes/booth/desktop.lua "$pkgdir/usr/share/weaver/desktop.lua"

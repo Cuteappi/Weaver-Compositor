@@ -613,7 +613,9 @@ booth_init :: proc() {
 	build_neon()
 	build_alley()
 
-	for _ in 0 ..< MAX_WORKSPACES do workspace_create()
+	// WC's workspaces are made here the first time; when the theme is reloaded they already
+	// exist (with their windows), and the booth is rebuilt around them
+	if len(scene.workspaces) == 0 do for _ in 0 ..< MAX_WORKSPACES do workspace_create()
 	for i in 0 ..< MAX_WORKSPACES do append(&b.occluders, monitor_occluder(i))
 	for i in 0 ..< MAX_WORKSPACES do build_monitor(i)
 	build_drawers()
@@ -646,7 +648,11 @@ booth_init :: proc() {
 
 	// The radio's LCD shows the clock: it is the scene's clock object for scripts.
 	rp := xf_point(b.radio, {0, 0, -b.radio_size.z * 0.5})
-	scene.clock_hotspot = add_hotspot({home = rp, pos = rp, radius = 0.4})
+	if scene.clock_hotspot < 0 {
+		scene.clock_hotspot = add_hotspot({home = rp, pos = rp, radius = 0.4})
+	} else { // reloaded: the same hotspot, where the new booth puts the radio
+		scene.hotspots[scene.clock_hotspot].home, scene.hotspots[scene.clock_hotspot].pos = rp, rp
+	}
 
 	for &d in b.rain do d = rain_spawn(rng_range(&b.rng, 0, 6))
 	scene.next_lightning = 6

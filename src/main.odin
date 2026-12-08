@@ -227,6 +227,7 @@ main :: proc() {
 
 		reap_children()
 		comp_dispatch()
+		theme_watch() // a rebuilt theme library is swapped in (theme_link.odin)
 
 		// On a VT a frame can only be shown once the last one is on screen (the page flip
 		// is our vsync), and not at all while another VT is in the foreground.

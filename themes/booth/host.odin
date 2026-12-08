@@ -70,7 +70,9 @@ workspace_set_layout: proc(ws: ^Workspace, layout: Layout_Kind)
 ws_focused_window:    proc(ws: ^Workspace) -> Window
 ws_window_count:      proc(ws: ^Workspace) -> int
 
-// Called by WC once (or after reloading the theme): take WC's services, hand back ours.
+// Called by WC when it loads the theme library (at startup, and again after each rebuild):
+// take WC's services, hand back ours. The one symbol WC looks up in the library.
+@(export)
 theme_api :: proc(h: ^core.Host_API) -> core.Theme_API {
 	scene, ui = h.scene, h.fonts
 	add_hotspot = h.add_hotspot

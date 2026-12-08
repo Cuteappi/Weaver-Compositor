@@ -5,6 +5,7 @@
 //   odin run build_wc.odin -file -- release     optimized build
 //   odin run build_wc.odin -file -- asan        debug build with AddressSanitizer
 //   odin run build_wc.odin -file -- test        unit tests
+//   odin run build_wc.odin -file -- theme       only the theme library: a running WC reloads it
 //
 // (Not "build.odin": `odin run` names its temporary executable after the file, and ./build
 // is the output directory.)
@@ -63,9 +64,9 @@ main :: proc() {
 	context.allocator = context.temp_allocator // a short-lived program: never free anything
 	mode := os.args[1] if len(os.args) > 1 else "debug"
 	switch mode {
-	case "debug", "release", "asan", "test":
+	case "debug", "release", "asan", "test", "theme":
 	case:
-		fail("unknown mode %q (debug, release, asan or test)", mode)
+		fail("unknown mode %q (debug, release, asan, test or theme)", mode)
 	}
 
 	// Everything below is relative to the project root: the directory of this file.
@@ -123,12 +124,25 @@ main :: proc() {
 
 	// 5. The compositor.
 	common := []string{"-collection:wc=src", "-collection:packages=packages", "-collection:themes=themes", "-vet-unused", "-vet-shadowing", "-strict-style"}
+	// The theme: a shared library WC loads at startup and reloads when it changes
+	// (src/theme_link.odin), so `-- theme` rebuilds only it, under a running WC.
+	os.make_directory_all("build/themes")
+	theme_out := "-out:build/themes/booth.so"
+	switch mode {
+	case "release": run(..concat({"odin", "build", "themes/booth", "-build-mode:shared", theme_out, "-o:speed"}, common))
+	case:           run(..concat({"odin", "build", "themes/booth", "-build-mode:shared", theme_out, "-debug"}, common))
+	}
+	if mode == "theme" {
+		step("ok -> build/themes/booth.so")
+		return
+	}
 	switch mode {
 	case "debug":   run(..concat({"odin", "build", "src", "-out:build/wc", "-debug"}, common))
 	case "asan":    run(..concat({"odin", "build", "src", "-out:build/wc", "-debug", "-sanitize:address"}, common))
 	case "release": run(..concat({"odin", "build", "src", "-out:build/wc", "-o:speed"}, common))
 	case "test":
 		cols := []string{"-collection:wc=src", "-collection:packages=packages", "-collection:themes=themes", "-debug"}
+		os.set_env("WC_THEME", "build/themes/booth.so") // (the test binary is not next to it)
 		run(..concat({"odin", "test", "src"}, cols))
 		run(..concat({"odin", "test", "themes/booth"}, cols)) // the theme's own tests (audio)
 	}

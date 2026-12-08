@@ -5,9 +5,13 @@
 package wc
 
 import "wc:core"
-import booth_theme "themes:booth"
+import "core:dynlib"
+import "core:fmt"
+import "core:log"
+import "core:os"
 import "core:sys/posix"
 import sdl "vendor:sdl3"
+import vk "vendor:vulkan"
 
 _ :: posix
 
@@ -60,6 +64,104 @@ tv_top_bezel:            proc(h: f32) -> f32
 
 @(private = "file")
 host_table: core.Host_API
+
+// The theme is a shared library (build/themes/booth.so; installed, /usr/lib/weaver/themes/
+// booth.so; WC_THEME=path picks another), loaded at startup and loaded again whenever it is
+// rebuilt (theme_watch): edit the booth, `odin run build_wc.odin -file -- theme`, and the
+// running WC swaps it in, windows and all.
+@(private = "file")
+Theme_Lib :: struct {
+	path:     string, // the library being watched
+	mtime:    i64,    // its modification time when loaded (ns)
+	loads:    int,
+	check_ns: u64,
+}
+
+@(private = "file")
+lib: Theme_Lib
+
+@(private = "file")
+theme_library_path :: proc() -> string {
+	if p := os.get_env("WC_THEME", context.temp_allocator); p != "" do return p
+	for rel in ([]string{"themes/booth.so", "../lib/weaver/themes/booth.so"}) {
+		if p := data_file(rel); os.exists(p) do return p
+	}
+	return "/usr/lib/weaver/themes/booth.so"
+}
+
+@(private = "file")
+mtime_of :: proc(path: string) -> i64 {
+	st: posix.stat_t
+	if posix.stat(fmt.ctprintf("%s", path), &st) != .OK do return 0
+	return i64(st.st_mtim.tv_sec) * 1_000_000_000 + i64(st.st_mtim.tv_nsec)
+}
+
+// Loads the theme library and takes its entry points. The file is copied first (a library
+// being rewritten by the compiler must not be mapped), and old copies stay loaded: strings
+// and code from the previous theme (workspace names, say) may still be referenced.
+@(private = "file")
+theme_load :: proc() -> bool {
+	path := theme_library_path()
+	data, err := os.read_entire_file(path, context.temp_allocator)
+	if err != nil {
+		log.errorf("theme: cannot read %s (build it: odin run build_wc.odin -file -- theme)", path)
+		return false
+	}
+	dir := os.get_env("XDG_RUNTIME_DIR", context.temp_allocator)
+	if dir == "" do dir = "/tmp"
+	copy_path := fmt.tprintf("%s/wc-theme-%d-%d.so", dir, posix.getpid(), lib.loads)
+	if os.write_entire_file(copy_path, data) != nil {
+		log.errorf("theme: cannot write %s", copy_path)
+		return false
+	}
+	defer os.remove(copy_path) // (mapped already: the file can go)
+	handle, ok := dynlib.load_library(copy_path)
+	if !ok {
+		log.errorf("theme: cannot load %s: %s", path, dynlib.last_error())
+		return false
+	}
+	entry := (proc(h: ^core.Host_API) -> core.Theme_API)(dynlib.symbol_address(handle, "theme_api"))
+	if entry == nil {
+		log.errorf("theme: %s has no theme_api", path)
+		return false
+	}
+	api := entry(&host_table)
+	theme_take(api)
+	delete(lib.path)
+	lib.path, lib.mtime = strings_clone(path), mtime_of(path)
+	lib.loads += 1
+	log.infof("theme: loaded %s%s", path, "" if lib.loads == 1 else fmt.tprintf(" (reload %d)", lib.loads - 1))
+	return true
+}
+
+@(private = "file")
+strings_clone :: proc(s: string) -> string { return fmt.aprint(s) }
+
+// Called every frame: a rebuilt theme library is swapped in. Twice a second at most, and
+// only once the file has stopped changing (the linker writes it in pieces).
+theme_watch :: proc() {
+	now := time_ns()
+	if now - lib.check_ns < 500_000_000 do return
+	lib.check_ns = now
+	m := mtime_of(lib.path)
+	if m == 0 || m == lib.mtime || i64(time_unix_ns()) - m < 300_000_000 do return
+	log.info("theme: rebuilt, reloading")
+	vk.DeviceWaitIdle(r.device) // nothing may still be drawing with the old theme's meshes
+	if gun_held() do gun_put_down() // (gives the pointer back)
+	booth_shutdown()
+	if !theme_load() {
+		lib.mtime = m // don't retry a broken build every half second
+		return
+	}
+	booth_init()
+}
+
+@(private = "file")
+time_unix_ns :: proc() -> u64 {
+	ts: posix.timespec
+	posix.clock_gettime(.REALTIME, &ts)
+	return u64(ts.tv_sec) * 1_000_000_000 + u64(ts.tv_nsec)
+}
 
 // Connects WC and the theme: hands it WC's services and takes its entry points.
 theme_link :: proc() {
@@ -122,7 +224,12 @@ theme_link :: proc() {
 		input_scripted = proc() -> bool { return input.scripted },
 		toast_state = proc() -> (string, f32, bool) { return script.toast_msg, script.toast_until, script.toast_error },
 	}
-	api := booth_theme.theme_api(&host_table)
+	if !theme_load() do log.panic("theme: no theme library, WC cannot start without one")
+}
+
+// The theme's entry points, from the table it handed back.
+@(private = "file")
+theme_take :: proc(api: core.Theme_API) {
 	booth, physics = api.booth, api.physics
 	booth_activate = api.booth_activate
 	booth_build_draws = api.booth_build_draws
