@@ -1,5 +1,5 @@
 // Camera maths, rays, easing and a small RNG.
-package wc
+package core
 
 import "core:math"
 import "core:math/linalg"

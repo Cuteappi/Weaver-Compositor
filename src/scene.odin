@@ -5,6 +5,8 @@
 // `Window` handles and asks the compositor for their size and surface items.
 package wc
 
+import "wc:core"
+
 import "core:fmt"
 import "core:math"
 import "core:math/linalg"
@@ -141,7 +143,7 @@ scene_init :: proc(output_w, output_h: i32, mod_name: string) {
 	scene.current = -1
 	scene.hover_hotspot = -1
 	scene.clock_hotspot = -1
-	scene.font = font_load(FONT_CANDIDATES)
+	scene.font = font_load(core.FONT_CANDIDATES)
 
 	scene.quad = quad_mesh()
 	scene.sky = sphere_mesh(3)

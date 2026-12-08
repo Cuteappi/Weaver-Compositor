@@ -19,13 +19,6 @@ MSAA_DEFAULT :: 2 // samples per pixel for the 3D scene; WC_MSAA=1|2|4|8 overrid
 DEPTH_FORMAT :: vk.Format.D32_SFLOAT
 COLOR_FORMAT :: vk.Format.B8G8R8A8_SRGB
 
-Buffer :: struct {
-	buf:    vk.Buffer,
-	mem:    vk.DeviceMemory,
-	size:   int,
-	mapped: [^]u8,
-}
-
 Image :: struct {
 	image:     vk.Image,
 	mem:       vk.DeviceMemory,

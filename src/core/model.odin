@@ -1,7 +1,7 @@
 // Procedural modelling kit for the booth: a mesh builder, primitives (bevelled boxes,
 // lathes, rounded-rectangle lofts, tubes), and ambient occlusion baked into the vertices
 // by casting rays against simple box occluders.
-package wc
+package core
 
 import "core:math"
 import "core:math/linalg"
@@ -32,10 +32,6 @@ builder_merge :: proc(dst: ^Builder, src: Builder, xf: Mat4 = 1) {
 		append(&dst.vertices, Vertex{pos = p.xyz, normal = n, uv = v.uv, occl = v.occl})
 	}
 	for i in src.indices do append(&dst.indices, base + i)
-}
-
-builder_mesh :: proc(b: ^Builder) -> Mesh {
-	return mesh_create(b.vertices[:], b.indices[:])
 }
 
 // ---------------------------------------------------------------------------- primitives
