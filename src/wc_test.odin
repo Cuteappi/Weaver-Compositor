@@ -4,7 +4,7 @@ package wc
 import "core:math"
 import "core:testing"
 import sdl "vendor:sdl3"
-import "wc:wl"
+import "packages:wl"
 
 @(test)
 test_docked_picture_inside_glass :: proc(t: ^testing.T) {

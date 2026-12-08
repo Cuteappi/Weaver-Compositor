@@ -16,7 +16,7 @@ package wc
 
 import "core:log"
 import "core:sys/linux"
-import "wc:wl"
+import "packages:wl"
 
 Surface_State :: struct {
 	attached:        bool, // the buffer below replaces the content (nil buffer = unmap)

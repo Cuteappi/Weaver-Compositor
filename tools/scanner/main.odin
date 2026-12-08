@@ -4,7 +4,7 @@
 //
 // For every interface it emits:
 //   * `<iface>_interface: Interface`: the message table (names, signatures, argument
-//     interfaces) WC's Wayland server (src/wl) marshals and validates with, plus a typed
+//     interfaces) WC's Wayland server (packages/wl) marshals and validates with, plus a typed
 //     dispatcher.
 //   * `<Iface>_Requests`: a struct of `proc "c"` handlers in opcode order. A pointer to one
 //     is passed to resource_set_implementation.

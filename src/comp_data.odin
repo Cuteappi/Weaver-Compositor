@@ -16,7 +16,7 @@ package wc
 import "core:strings"
 import "core:sys/posix"
 import "core:thread"
-import "wc:wl"
+import "packages:wl"
 
 Selection_Kind :: enum {
 	Clipboard,

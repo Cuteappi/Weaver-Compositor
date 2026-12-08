@@ -3,7 +3,7 @@
 package wc
 
 import "core:strings"
-import "wc:wl"
+import "packages:wl"
 
 Xdg_Surface :: struct {
 	resource:          ^wl.Resource,

@@ -14,8 +14,8 @@ import "core:os"
 import "core:strconv"
 import "core:sys/linux"
 import sdl "vendor:sdl3"
-import li "wc:libinput"
-import "wc:xkb"
+import li "packages:bindings/libinput"
+import "packages:bindings/xkb"
 
 @(private = "file") KEY_BACKSPACE  :: 14
 @(private = "file") KEY_LEFTCTRL   :: 29

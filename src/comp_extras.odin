@@ -6,7 +6,7 @@ package wc
 
 import "core:fmt"
 import "core:strings"
-import "wc:wl"
+import "packages:wl"
 
 // ---------------------------------------------------------------------------- viewporter
 

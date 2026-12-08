@@ -44,7 +44,7 @@ pkgver() {
 prepare() {
 	rm -rf "$srcdir/wc"
 	mkdir -p "$srcdir/wc"
-	tar -C "$_root" --exclude=./.git --exclude=./build --exclude=./docs --exclude=./packaging/arch -cf - . |
+	tar -C "$_root" --exclude=./.git --exclude=./build --exclude=./packaging/arch -cf - . |
 		tar -C "$srcdir/wc" -xf -
 }
 

@@ -10,7 +10,7 @@ package wc
 import "base:runtime"
 import "core:log"
 import "core:strings"
-import "wc:wl"
+import "packages:wl"
 
 Window :: struct {
 	index: u32,

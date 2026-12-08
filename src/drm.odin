@@ -14,7 +14,7 @@ import "core:c"
 import "core:fmt"
 import "core:log"
 import "core:sys/linux"
-import drm "wc:libdrm"
+import drm "packages:bindings/libdrm"
 
 drm_fd: linux.Fd = -1 // the render node of the GPU we composite on
 

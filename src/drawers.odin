@@ -25,7 +25,7 @@ import "core:math"
 import "core:math/linalg"
 import "core:strings"
 import sdl "vendor:sdl3"
-import b3 "wc:box3d"
+import b3 "packages:bindings/box3d"
 
 DRAWER_COUNT    :: 12
 DRAWER_TRAVEL   :: f32(0.32) // how far a drawer slides out (booth.odin draws it so)

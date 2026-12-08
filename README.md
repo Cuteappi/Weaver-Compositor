@@ -13,15 +13,15 @@ workspaces show their picture through a real tube: phosphor stripes, scanlines, 
 and curved glass, with fat pixels if you like. Desktop behaviour is scripted in
 hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monitors.
 
-![Booth overview](docs/screenshots/booth-overview.png)
+![Booth overview](assets/screenshots/booth-overview.png)
 
 | Docked: MAIN tiled (master layout) | A CRT workspace (TERM, dwindle) |
 |---|---|
-| ![tiling](docs/screenshots/booth-tiling.png) | ![crt](docs/screenshots/booth-crt-workspace.png) |
+| ![tiling](assets/screenshots/booth-tiling.png) | ![crt](assets/screenshots/booth-crt-workspace.png) |
 
 ## What works
 
-- **Own Wayland server library** (`src/wl/`, about 1,100 lines of Odin) in place of
+- **Own Wayland server library** (`packages/wl/`, about 1,100 lines of Odin) in place of
   `libwayland-server`. The binary links no libwayland at all. It provides:
   - an epoll event loop;
   - the `wayland-N` socket and its lock file;
@@ -141,7 +141,7 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
     rendered at a third of the resolution and sampled by the street with ripple
     distortion and roughness blur; rain, haze, lightning, CJK neon signs, lit windows.
   - the overview leans gently towards the pointer.
-- **Physics** (`src/physics.odin`, [docs](docs/architecture/physics.md)): the booth's
+- **Physics** (`src/physics.odin`, [docs](../WC-docs/architecture/physics.md)): the booth's
   crates, cans, bottles, a ball and a traffic cone are rigid bodies simulated by
   **Box3D** (Erin Catto's 3D Box2D, built from the sources Odin ships). In the overview you
   can grab them with the mouse and throw them, or click to knock them; `MOD+B` drops more
@@ -440,15 +440,15 @@ The full API is listed at the top of [scripts/desktop.lua](scripts/desktop.lua).
 
 ## Architecture
 
-**Prefer pictures to text?** [docs/site/index.html](docs/site/index.html) is an interactive version of both
+**Prefer pictures to text?** [WC-docs/site/index.html](../WC-docs/site/index.html) is an interactive version of both
 the course and the architecture docs (step-through diagrams, simulations, quizzes). Open it in
-a browser straight from disk: `xdg-open docs/site/index.html`.
+a browser straight from disk: `xdg-open ../WC-docs/site/index.html` (or http://localhost:8137/site/index.html).
 
-**New to systems programming? Start with [docs/learn/](docs/learn/README.md)**, a course
+**New to systems programming? Start with [WC-docs/learn/](../WC-docs/learn/README.md)**, a course
 ("Systems from zero") on how the kernel, processes, memory, file descriptors, sockets,
 epoll, devices and the GPU work, taught through WC with exercises you run yourself.
 
-**The detailed architecture documentation is in [docs/architecture/](docs/architecture/README.md):**
+**The detailed architecture documentation is in [WC-docs/architecture/](../WC-docs/architecture/README.md):**
 an overview with diagrams that links to one document per layer (the Wayland server
 library, the protocols, GPU buffers and sync, the renderer, the scene and tiling,
 scripting and UI, testing), primers on Odin and on the Linux systems concepts WC uses,
@@ -457,13 +457,13 @@ end-to-end walkthroughs, and a glossary. The summary below is the short version.
 ```
 SDL3 window ─▶ input ──▶ scene raycast ──▶ Window handle + window pixel ──▶ seat (wl_pointer / wl_keyboard)
                                                                      ▲
-clients ─▶ src/wl (own server) ─▶ compositor (surfaces, xdg, seat) ────┘  Window events (Created/Mapped/...)
+clients ─▶ packages/wl (own server) ─▶ compositor (surfaces, xdg, seat) ────┘  Window events (Created/Mapped/...)
                                   │ shmem commit: copy → staging
                                   ▼
              renderer (Vulkan) ◀── scene (booth, screens, camera) ◀── Lua script / editor
 ```
 
-- `src/wl/`: the Wayland server library. `server.odin` holds the display, clients, the
+- `packages/wl/`: the Wayland server library. `server.odin` holds the display, clients, the
   wire format, resources and globals. `loop.odin` is the epoll loop and `shmem.odin` is
   `wl_shm`. Generated protocol code is in `gen_*.odin`.
 - `src/drm.odin`: DRM syncobjs (libdrm) and the dma-buf fence ioctl. `src/render_dmabuf.odin`: dma-buf

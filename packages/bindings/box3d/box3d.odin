@@ -13,7 +13,7 @@ BOX3D_SHARED :: #config(BOX3D_SHARED, false)
 // build/libbox3d.a): the prebuilt library in Odin's vendor directory is a git-lfs
 // placeholder in some Odin packages. These bindings are otherwise Odin's vendor:box3d.
 @(export)
-foreign import lib "../../build/libbox3d.a"
+foreign import lib "../../../build/libbox3d.a"
 
 // This is used to indicate null for interfaces that work with indices instead of pointers
 NULL_INDEX :: -1

@@ -11,7 +11,7 @@
 //
 // Steps, each skipped when its output is newer than its inputs:
 //   1. the Wayland protocol scanner (tools/scanner)
-//   2. protocol XML -> Odin bindings (src/wl/gen_*.odin)
+//   2. protocol XML -> Odin bindings (packages/wl/gen_*.odin)
 //   3. Slang shaders -> SPIR-V (build/shaders/*.spv, embedded into the binary with #load)
 //   4. Box3D, the physics engine Odin ships as C sources -> build/libbox3d.a
 //   5. the compositor itself
@@ -25,7 +25,7 @@ import "core:time"
 
 WL_PROTOCOLS :: "/usr/share/wayland-protocols"
 
-// <protocol XML> -> src/wl/gen_<name>.odin
+// <protocol XML> -> packages/wl/gen_<name>.odin
 PROTOCOLS := [?][2]string {
 	{"/usr/share/wayland/wayland.xml", "wayland"},
 	{WL_PROTOCOLS + "/stable/xdg-shell/xdg-shell.xml", "xdg_shell"},
@@ -80,7 +80,7 @@ main :: proc() {
 
 	// 2. Protocol bindings.
 	for p in PROTOCOLS {
-		out := fmt.tprintf("src/wl/gen_%s.odin", p[1])
+		out := fmt.tprintf("packages/wl/gen_%s.odin", p[1])
 		if !up_to_date(out, p[0], "build/scanner") {
 			step("protocol %s", p[1])
 			run("build/scanner", p[0], out)
@@ -100,7 +100,7 @@ main :: proc() {
 	}
 
 	// 4. Box3D: Odin ships its C sources with vendor:box3d; compile them into
-	//    build/libbox3d.a once, every file in parallel (src/box3d/ holds the bindings).
+	//    build/libbox3d.a once, every file in parallel (packages/bindings/box3d/ holds the bindings).
 	if !os.exists("build/libbox3d.a") {
 		step("box3d")
 		b3 := strings.trim_space(capture("odin", "root"))
@@ -121,12 +121,12 @@ main :: proc() {
 	}
 
 	// 5. The compositor.
-	common := []string{"-collection:wc=src", "-vet-unused", "-vet-shadowing", "-strict-style"}
+	common := []string{"-collection:wc=src", "-collection:packages=packages", "-vet-unused", "-vet-shadowing", "-strict-style"}
 	switch mode {
 	case "debug":   run(..concat({"odin", "build", "src", "-out:build/wc", "-debug"}, common))
 	case "asan":    run(..concat({"odin", "build", "src", "-out:build/wc", "-debug", "-sanitize:address"}, common))
 	case "release": run(..concat({"odin", "build", "src", "-out:build/wc", "-o:speed"}, common))
-	case "test":    run("odin", "test", "src", "-collection:wc=src", "-debug")
+	case "test":    run("odin", "test", "src", "-collection:wc=src", "-collection:packages=packages", "-debug")
 	}
 	if mode != "test" do step("ok -> build/wc")
 }

@@ -15,7 +15,7 @@ package wc
 import "core:log"
 import "core:math"
 import "core:math/linalg"
-import b3 "wc:box3d"
+import b3 "packages:bindings/box3d"
 
 PHYS_STEP      :: f32(1) / 60
 PHYS_SUBSTEPS  :: 4

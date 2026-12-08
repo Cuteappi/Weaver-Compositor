@@ -16,7 +16,7 @@ import "core:c"
 import "core:log"
 import "core:strings"
 import "core:sys/linux"
-import "wc:libseat"
+import "packages:bindings/libseat"
 
 Session :: struct {
 	seat:    ^libseat.Seat,

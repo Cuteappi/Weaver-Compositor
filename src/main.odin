@@ -40,7 +40,7 @@ import "core:sys/linux"
 import "core:sync"
 import "core:sys/posix"
 import sdl "vendor:sdl3"
-import "wc:wl"
+import "packages:wl"
 
 Input :: struct {
 	mod:            sdl.Keymod,

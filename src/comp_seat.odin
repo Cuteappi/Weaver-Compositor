@@ -10,8 +10,8 @@ import "core:os"
 import "core:strconv"
 import "core:strings"
 import "core:sys/linux"
-import "wc:wl"
-import "wc:xkb"
+import "packages:wl"
+import "packages:bindings/xkb"
 
 BTN_LEFT   :: 0x110
 BTN_RIGHT  :: 0x111

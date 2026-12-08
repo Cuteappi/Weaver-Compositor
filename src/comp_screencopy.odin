@@ -21,7 +21,7 @@ package wc
 import "core:log"
 import "core:sys/linux"
 import vk "vendor:vulkan"
-import "wc:wl"
+import "packages:wl"
 
 SCREENCOPY_FORMAT :: u32(wl.Wl_Shm_Format.Xrgb8888) // B, G, R, X bytes: what our swap images hold
 

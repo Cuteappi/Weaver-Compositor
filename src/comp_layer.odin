@@ -4,7 +4,7 @@
 package wc
 
 import "core:strings"
-import "wc:wl"
+import "packages:wl"
 
 Layer :: enum u32 {
 	Background = 0,

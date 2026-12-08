@@ -12,7 +12,7 @@ package wc
 import "core:log"
 import "core:os"
 import "core:sys/linux"
-import "wc:wl"
+import "packages:wl"
 
 // ---------------------------------------------------------------------------- buffers
 

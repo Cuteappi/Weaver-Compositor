@@ -40,8 +40,8 @@ import "core:strconv"
 import "core:strings"
 import "core:sys/linux"
 import vk "vendor:vulkan"
-import drm "wc:libdrm"
-import li "wc:libinput"
+import drm "packages:bindings/libdrm"
+import li "packages:bindings/libinput"
 
 KMS_BUFFERS :: 3
 
