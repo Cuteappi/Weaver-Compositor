@@ -281,6 +281,29 @@ physics_set_velocity :: proc(i: int, linear, angular: Vec3) {
 	b3.Body_SetAngularVelocity(physics.objects[i].body, angular)
 }
 
+// A bullet: the closest loose object the ray hits takes a push along the shot, applied at
+// the point it hit (off-centre, it spins). Not a real round's momentum (that would barely move
+// a crate and fire an empty can off at hundreds of m/s): a fixed punch, capped at a speed
+// change, so cans and bottles jump and tumble and crates shift. Scenery in the way stops it.
+// Returns the distance to what it hit (-1: nothing loose).
+physics_shoot :: proc(ray: Ray, max_t: f32 = 100) -> f32 {
+	if !physics.ok do return -1
+	r := b3.World_CastRayClosest(physics.world, ray.origin, ray.dir * max_t, b3.DefaultQueryFilter())
+	if !r.hit do return -1
+	body := b3.Shape_GetBody(r.shapeId)
+	for o in physics.objects {
+		if o.body != body do continue
+		PUNCH     :: 2.0  // N·s
+		MAX_SPEED :: 12.0 // m/s: the most a shot can add to anything
+		m := b3.Body_GetMass(body)
+		j := min(f32(PUNCH), m * MAX_SPEED)
+		dir := linalg.normalize(ray.dir + {0, 0.15, 0}) // and a little up, so it hops
+		b3.Body_ApplyLinearImpulse(body, dir * j, r.point, true)
+		return r.fraction * max_t
+	}
+	return -1 // scenery
+}
+
 // Knocks every object within `radius` of `center` (MOD+SHIFT+B in handle_keybind).
 physics_explode :: proc(center: Vec3, radius: f32, strength: f32) {
 	if !physics.ok do return

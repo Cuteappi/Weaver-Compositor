@@ -130,8 +130,9 @@ gun_fire_ray :: proc(ray: Ray) {
 		b.tracers[b.tracer_count % MAX_TRACERS] = {from = from, to = to, born = scene.time, hit = hit}
 		b.tracer_count += 1
 	}
+	// a loose object in front of every screen takes the round (physics_shoot pushes it)
 	if _, pt := physics_pick(ray); pt > 0 && pt < best_t {
-		physics_explode(ray.origin + ray.dir * pt, 0.3, 2.5) // knocked by the bullet
+		physics_shoot(ray)
 		tracer(ray.origin + ray.dir * pt, true)
 		return
 	}

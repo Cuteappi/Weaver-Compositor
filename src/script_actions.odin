@@ -131,6 +131,12 @@ run_action :: proc(action: string, typed: ^[dynamic]Key_Event) {
 		parts := strings.split(action[6:], ",", context.temp_allocator)
 		if len(parts) == 2 {
 			input.mouse = {f32(strconv.parse_f64(parts[0]) or_else 0), f32(strconv.parse_f64(parts[1]) or_else 0)}
+			// the pistol in hand takes the click, as a real one (events.odin): it shoots
+			if gun_held() {
+				gun_mouse_button(u8(sdl.BUTTON_LEFT), true)
+				gun_mouse_button(u8(sdl.BUTTON_LEFT), false)
+				break
+			}
 			pointer_update()
 			click_at_pointer()
 			seat_pointer_button(BTN_LEFT, true)
