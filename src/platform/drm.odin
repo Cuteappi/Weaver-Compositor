@@ -8,7 +8,7 @@
 //     fences of the last GPU writes on the buffer itself (a dma-buf ioctl, not libdrm's).
 //
 // Fences move between the kernel and Vulkan as sync_file fds.
-package wc
+package platform
 
 import "core:c"
 import "core:fmt"

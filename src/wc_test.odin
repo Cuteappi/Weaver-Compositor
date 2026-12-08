@@ -1,6 +1,8 @@
 // Unit tests for the logic that is easy to get subtly wrong. Run with `odin run build_wc.odin -file -- test`
 package wc
 
+import "wc:platform"
+
 import "core:math"
 import "core:testing"
 import sdl "vendor:sdl3"
@@ -140,8 +142,9 @@ test_popup_unconstrain :: proc(t: ^testing.T) {
 test_drm_input_events :: proc(t: ^testing.T) {
 	@(static) got: [dynamic]sdl.Event
 	clear(&got)
-	input_drm_sink = proc(ev: ^sdl.Event) { append(&got, ev^) }
-	defer input_drm_sink = nil
+	platform_hooks() // (main sets them up; the screen size comes through them)
+	platform.input_drm_sink = proc(ev: ^sdl.Event) { append(&got, ev^) }
+	defer platform.input_drm_sink = nil
 	defer delete(got)
 	r.swap_extent = {1920, 1080}
 	input.mouse = {100, 100}

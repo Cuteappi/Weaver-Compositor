@@ -10,7 +10,7 @@
 // (kms_pause, libinput_suspend) and acknowledge with libseat_disable_seat, so the next
 // session can take them. Switching back *enables* it again. While we own the VT it stays in
 // graphics mode with its keyboard off, so typed keys do not reach the shell underneath.
-package wc
+package platform
 
 import "wc:base"
 
@@ -37,7 +37,7 @@ listener := libseat.Seat_Listener {
 		session.active = true
 		if !was && session.ok {
 			log.info("seat enabled: our VT is in the foreground")
-			kms_resume()
+			hooks.display_resume()
 			input_drm_resume()
 		}
 	},
@@ -45,7 +45,7 @@ listener := libseat.Seat_Listener {
 		context = base.g_context
 		session.active = false
 		log.info("seat disabled: another VT is in the foreground")
-		kms_pause()
+		hooks.display_pause()
 		input_drm_suspend()
 		libseat.disable_seat(seat) // "done, the devices are yours"
 	},

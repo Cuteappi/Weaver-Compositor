@@ -6,7 +6,7 @@
 // palm and disable-while-typing), high-resolution wheels and hotplug. We turn its events
 // into the same SDL events the nested backend gets, so handle_event in main.odin drives
 // everything (keybinds, the scene, the Wayland seat).
-package wc
+package platform
 
 import "wc:base"
 
@@ -99,7 +99,7 @@ input_drm_fd :: proc() -> linux.Fd {
 input_drm_suspend :: proc() {
 	input_drm.mods = {}
 	input_drm.rep_next = 0
-	seat_release_all()
+	hooks.release_all() // the compositor lets go of every key and button
 	input.orbit_drag = false
 	input.consumed = {}
 	if input_drm.li != nil do li.suspend(input_drm.li)
@@ -128,8 +128,9 @@ input_drm_dispatch :: proc() {
 			input_motion({f32(li.event_pointer_get_dx(p)), f32(li.event_pointer_get_dy(p))})
 		case .Pointer_Motion_Absolute:
 			p := li.event_get_pointer_event(e)
-			x := f32(li.event_pointer_get_absolute_x_transformed(p, r.swap_extent.width))
-			y := f32(li.event_pointer_get_absolute_y_transformed(p, r.swap_extent.height))
+			size := hooks.screen_size()
+			x := f32(li.event_pointer_get_absolute_x_transformed(p, u32(size.x)))
+			y := f32(li.event_pointer_get_absolute_y_transformed(p, u32(size.y)))
 			input_motion({x, y} - input.mouse)
 		case .Pointer_Button:
 			p := li.event_get_pointer_event(e)
@@ -179,12 +180,13 @@ dispatch_event :: proc(ev: ^sdl.Event) {
 		return
 	}
 	if input.scripted do return
-	handle_event(ev)
+	hooks.event(ev)
 	input.last_activity = time_ns()
 }
 
 input_motion :: proc(delta: [2]f32) {
-	w, h := f32(r.swap_extent.width), f32(r.swap_extent.height)
+	size := hooks.screen_size()
+	w, h := size.x, size.y
 	old := input.mouse
 	p := [2]f32{clamp(old.x + delta.x, 0, w - 1), clamp(old.y + delta.y, 0, h - 1)}
 	ev: sdl.Event
@@ -250,7 +252,7 @@ input_key :: proc(code: u32, down: bool) {
 	}
 	// a held key repeats: remember it (modifiers do not repeat)
 	if down && modifier_of(code) == {} {
-		_, delay := key_repeat()
+		_, delay := hooks.key_repeat()
 		input_drm.rep_code = code
 		input_drm.rep_next = time_ns() + u64(delay) * 1_000_000
 	} else if !down && code == input_drm.rep_code {
@@ -263,7 +265,7 @@ input_key :: proc(code: u32, down: bool) {
 @(private = "file")
 key_repeat_tick :: proc() {
 	if input_drm.rep_next == 0 do return
-	rate, _ := key_repeat()
+	rate, _ := hooks.key_repeat()
 	if rate <= 0 {
 		input_drm.rep_next = 0
 		return
@@ -291,9 +293,9 @@ key_event :: proc(code: u32, down, repeat: bool) {
 // SDL's scancode-derived code.
 @(private = "file")
 keycode_of :: proc(code: u32, sc: sdl.Scancode) -> sdl.Keycode {
-	if comp.seat.keymap != nil {
+	if keymap := hooks.keymap(); keymap != nil {
 		syms: [^]u32
-		if xkb.keymap_key_get_syms_by_level(comp.seat.keymap, code + 8, 0, 0, &syms) > 0 {
+		if xkb.keymap_key_get_syms_by_level(keymap, code + 8, 0, 0, &syms) > 0 {
 			if cp := xkb.keysym_to_utf32(syms[0]); cp >= 0x20 && cp != 0x7f do return sdl.Keycode(cp)
 		}
 	}

@@ -30,6 +30,10 @@
 // WC_TAP=0 (no tap to click), WC_NATURAL_SCROLL=1.
 package wc
 
+import "packages:bindings/xkb"
+
+import "wc:platform"
+
 import "wc:base"
 
 import "core:fmt"
@@ -113,6 +117,7 @@ main :: proc() {
 		log.infof("host video driver: %s", driver)
 	} else {
 		log.info("no host compositor: driving the display from this VT")
+		platform_hooks()
 		if !session_init() do log.warn("no seat: opening the devices directly (needs root, or the video and input groups)")
 	}
 	defer sdl.Quit()
@@ -1076,4 +1081,17 @@ quit_running :: proc() -> int {
 		if posix.kill(posix.pid_t(pid), .SIGTERM) == .OK do fmt.printfln("weaver: asked %d to quit", pid)
 	}
 	return 0
+}
+
+// What the platform layer (the seat, libinput) needs from above it (platform/hooks.odin).
+platform_hooks :: proc() {
+	platform.hooks = {
+		event          = handle_event,
+		screen_size    = proc() -> [2]f32 { return {f32(r.swap_extent.width), f32(r.swap_extent.height)} },
+		key_repeat     = key_repeat,
+		keymap         = proc() -> ^xkb.Keymap { return comp.seat.keymap },
+		release_all    = seat_release_all,
+		display_pause  = kms_pause,
+		display_resume = kms_resume,
+	}
 }
