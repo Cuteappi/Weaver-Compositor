@@ -549,3 +549,57 @@ bake_ao_range :: proc(verts: []Vertex, occluders: []Occluder, xf: Mat4, reach, f
 		v.occl = max(v.occl, occ / AO_DIRS)
 	}
 }
+
+// ---------------------------------------------------------------------------- level of detail
+
+// A coarser copy of `src` for viewing from afar (vertex clustering): space is cut into cubes
+// of side `cell`, the vertices in one cube that face roughly the same way (the same of six
+// axis directions) become one vertex at their average, and the triangles left with two
+// corners in the same vertex vanish. A rounded edge a few millimetres wide becomes a
+// chamfer, a fine grid on a flat face a few big triangles. From the overview a pixel
+// covers ~3.5 mm, so with `cell` below that nothing visibly changes, but the GPU stops
+// paying for triangles smaller than a pixel (it shades a 2x2 block of pixels for every
+// triangle, however small, and sets each one up). UVs are averaged too: fine for the
+// materials that work from the world position, not for textured ones.
+builder_decimate :: proc(src: ^Builder, cell: f32, allocator := context.allocator) -> Builder {
+	Cluster :: struct {
+		pos, normal: Vec3,
+		uv:          Vec2,
+		occl:        f32,
+		n:           f32,
+	}
+	Key :: [4]i32
+	ids := make(map[Key]u32, len(src.vertices) / 2, context.temp_allocator)
+	clusters := make([dynamic]Cluster, 0, len(src.vertices) / 2, context.temp_allocator)
+	remap := make([]u32, len(src.vertices), context.temp_allocator)
+	for v, i in src.vertices {
+		n := Vec3(v.normal)
+		a := Vec3{abs(n.x), abs(n.y), abs(n.z)}
+		dir := i32(0) if a.x >= a.y && a.x >= a.z else 2 if a.y >= a.z else 4
+		if n[dir / 2] < 0 do dir += 1
+		k := Key{i32(math.floor(v.pos.x / cell)), i32(math.floor(v.pos.y / cell)), i32(math.floor(v.pos.z / cell)), dir}
+		id, found := ids[k]
+		if !found {
+			id = u32(len(clusters))
+			ids[k] = id
+			append(&clusters, Cluster{})
+		}
+		c := &clusters[id]
+		c.pos += Vec3(v.pos)
+		c.normal += n
+		c.uv += Vec2(v.uv)
+		c.occl += v.occl
+		c.n += 1
+		remap[i] = id
+	}
+	out := Builder{vertices = make([dynamic]Vertex, 0, len(clusters), allocator), indices = make([dynamic]u32, allocator)}
+	for c in clusters {
+		append(&out.vertices, Vertex{pos = c.pos / c.n, normal = linalg.normalize0(c.normal), uv = c.uv / c.n, occl = c.occl / c.n})
+	}
+	for t := 0; t + 2 < len(src.indices); t += 3 {
+		a, b, c := remap[src.indices[t]], remap[src.indices[t + 1]], remap[src.indices[t + 2]]
+		if a == b || b == c || a == c do continue
+		append(&out.indices, a, b, c)
+	}
+	return out
+}

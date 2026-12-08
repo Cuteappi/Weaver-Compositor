@@ -13,6 +13,11 @@ booth_build_draws :: proc(draws, refl: ^[dynamic]Draw) {
 	b := &booth
 	cam := &scene.camera
 	t := scene.time
+	// From afar (the overview, or flying there) the coarse copies of the meshes: the same
+	// look, a fraction of the triangles (booth_init). The overview is ~4.3 m from the middle
+	// screen, docked under a metre; past 3.2 m a pixel is over 2 mm and the coarse copies
+	// cannot be told apart.
+	b.far = linalg.length(cam.eye - Vec3{0, 1.78, 0.4}) > 3.2
 
 	// (the sky goes into the scene after the opaque surfaces: see the draw order below)
 	sky := Draw{mesh = &scene.sky, model = trs(cam.eye, 1, 10), effect = .Booth_Sky, opacity = 1, no_depth_write = true}
@@ -183,7 +188,7 @@ booth_build_draws :: proc(draws, refl: ^[dynamic]Draw) {
 	// baked structure: full detail in the scene, low-poly stand-ins in the reflection
 	scene_static := make([dynamic]Draw, context.temp_allocator)
 	refl_static := make([dynamic]Draw, context.temp_allocator)
-	for &p in b.statics do append(&scene_static if p.key.kind != 6 else &trans, key_draw(p.key, &p.mesh, 1))
+	for &p in (b.far_statics if b.far else b.statics) do append(&scene_static if p.key.kind != 6 else &trans, key_draw(p.key, &p.mesh, 1))
 	for &p in b.refl_statics do append(&refl_static, key_draw(p.key, &p.mesh, 1))
 
 	// device faces with live parameters
@@ -445,9 +450,13 @@ booth_shutdown :: proc() {
 	free_model :: proc(m: ^Model) {
 		for &p in m.parts do mesh_free_now(&p.mesh)
 		delete(m.parts)
+		for &p in m.far do mesh_free_now(&p.mesh)
+		delete(m.far)
 	}
 	for &p in b.statics do mesh_free_now(&p.mesh)
 	delete(b.statics)
+	for &p in b.far_statics do mesh_free_now(&p.mesh)
+	delete(b.far_statics)
 	for &p in b.refl_statics do mesh_free_now(&p.mesh)
 	delete(b.refl_statics)
 	for m in ([]^Mesh{&b.box, &b.tube, &b.bulb, &b.led, &b.globe, &b.filament, &b.headphones, &b.tv_glass, &b.port_ring}) do mesh_free_now(m)

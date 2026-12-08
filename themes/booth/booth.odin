@@ -117,6 +117,7 @@ Part :: struct {
 // A movable model: one mesh per material, in its own local space.
 Model :: struct {
 	parts: [dynamic]Part,
+	far:   [dynamic]Part, // the same parts, coarser (builder_decimate): drawn from afar
 }
 
 Light_Group :: enum {
@@ -214,6 +215,9 @@ Booth :: struct {
 	refl_statics: [dynamic]Part,
 	occluders:    [dynamic]Occluder,
 	statics:      [dynamic]Part, // baked, world space
+	far_statics:  [dynamic]Part, // the same, coarser (builder_decimate): drawn from the overview
+	far_cell:     f32,           // its grid (booth_init)
+	far:          bool,          // this frame is seen from afar: the coarse copies are drawn
 	faces:        [dynamic]Draw, // device faces, labels, buildings (world space)
 	neon:         [dynamic]Neon,
 	lights:       [dynamic]Light,
@@ -462,8 +466,24 @@ mb_add :: proc(mb: ^Model_Builder, key: Mat_Key, part: Builder, xf: Mat4 = 1) {
 @(private)
 mb_finish :: proc(mb: ^Model_Builder, world: Mat4 = 1, ao := false) -> Model {
 	m: Model
-	for key, &b in mb.parts do append(&m.parts, Part{builder_mesh(&b), key})
+	for key, &b in mb.parts do model_add_part(&m, &b, key)
 	return m
+}
+
+// A part of a model, at full detail and in the coarse copy drawn from afar.
+@(private)
+model_add_part :: proc(m: ^Model, b: ^Builder, key: Mat_Key) {
+	append(&m.parts, Part{builder_mesh(b), key})
+	append(&m.far, Part{builder_mesh_far(b, key), key})
+}
+
+// The coarse copy of a mesh for viewing from afar (booth.far_cell): only for the materials
+// that work from the world position (textured ones would smear their UVs).
+@(private)
+builder_mesh_far :: proc(b: ^Builder, key: Mat_Key) -> Mesh {
+	if key.effect != .Metal || key.kind == 3 || key.kind == 6 || key.kind == 8 do return builder_mesh(b)
+	far := builder_decimate(b, booth.far_cell, context.temp_allocator)
+	return builder_mesh(&far)
 }
 
 // A model whose AO is baked together with the static geometry at the end of booth_init;
@@ -489,7 +509,7 @@ key_draw :: proc(k: Mat_Key, mesh: ^Mesh, model: Mat4, highlight: f32 = 0) -> Dr
 
 @(private)
 draw_model :: proc(solid, trans: ^[dynamic]Draw, m: ^Model, model: Mat4, highlight: f32 = 0) {
-	for &p in m.parts {
+	for &p in (m.far if booth.far && len(m.far) == len(m.parts) else m.parts) {
 		append(trans if p.key.kind == 6 else solid, key_draw(p.key, &p.mesh, model, highlight))
 	}
 }

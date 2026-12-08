@@ -31,6 +31,7 @@ draw_visible           :: core.draw_visible
 Builder                :: core.Builder
 builder_make           :: core.builder_make
 builder_merge          :: core.builder_merge
+builder_decimate       :: core.builder_decimate
 prim_box               :: core.prim_box
 prim_lathe             :: core.prim_lathe
 Contour                :: core.Contour

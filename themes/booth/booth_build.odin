@@ -23,6 +23,11 @@ booth_init :: proc() {
 	b.rain_amount = 1
 	for &a in b.power_anim do a = 1
 
+	// The far copy's cell: ~1.7 pixels of the overview (a pixel is ~3 mm there on a 1080p
+	// output, half that on 4K), so its triangles are about pixel-sized and the shapes do
+	// not visibly change.
+	out_h := f32(scene.output.y) if scene.output.y > 0 else 1080
+	b.far_cell = clamp(0.005 * 1080 / out_h, 0.002, 0.006)
 	build_shared_meshes()
 	build_structure()
 	build_devices()
@@ -41,7 +46,7 @@ booth_init :: proc() {
 	// on disk: unchanged geometry loads instantly), then upload them.
 	// (maps are walked in sorted key order: the cache key must not depend on map layout)
 	tasks := make([dynamic]AO_Task, context.temp_allocator)
-	total := 0
+	total, total_tris := 0, 0
 	batch_keys := sorted_keys(b.batches)
 	for k in batch_keys {
 		bb := &b.batches[k]
@@ -52,13 +57,20 @@ booth_init :: proc() {
 		for k in sorted_keys(pm.parts) do append(&tasks, AO_Task{pm.parts[k].vertices[:], pm.world})
 	}
 	cached := bake_ao_all(tasks[:], b.occluders[:], ao_cache_path())
-	for k in batch_keys do append(&b.statics, Part{builder_mesh(&b.batches[k]), k})
+	far_tris := 0
+	for k in batch_keys {
+		bb := &b.batches[k]
+		append(&b.statics, Part{builder_mesh(bb), k})
+		append(&b.far_statics, Part{builder_mesh_far(bb, k), k})
+		far_tris += int(b.far_statics[len(b.far_statics) - 1].mesh.index_count) / 3
+		total_tris += len(bb.indices) / 3
+	}
 	delete(b.batches)
 	for &pm in b.pending {
-		for k in sorted_keys(pm.parts) do append(&pm.dst.parts, Part{builder_mesh(&pm.parts[k]), k})
+		for k in sorted_keys(pm.parts) do model_add_part(pm.dst, &pm.parts[k], k)
 	}
 	delete(b.pending)
-	log.infof("booth: %d static vertices in %d batches, %d occluders, AO %s", total, len(b.statics), len(b.occluders), "from cache" if cached else "baked")
+	log.infof("booth: %d static vertices in %d batches, %d occluders, AO %s; %d triangles, %d from afar", total, len(b.statics), len(b.occluders), "from cache" if cached else "baked", total_tris, far_tris)
 	for key, &bb in b.refl_batches do append(&b.refl_statics, Part{builder_mesh(&bb), key})
 	delete(b.refl_batches)
 
