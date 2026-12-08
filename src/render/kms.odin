@@ -29,7 +29,7 @@
 //   - When the chosen port is on the GPU that renders, its display engine scans our images
 //     out directly (Kms_Path.Direct). When it is on another GPU, that GPU cannot read the
 //     render GPU's memory, so each frame is *copied* to it (Link, or Cpu if Link fails).
-package wc
+package render
 
 import "core:c"
 import "core:fmt"

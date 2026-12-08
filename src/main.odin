@@ -30,6 +30,8 @@
 // WC_TAP=0 (no tap to click), WC_NATURAL_SCROLL=1.
 package wc
 
+import "wc:render"
+
 import "packages:bindings/xkb"
 
 import "wc:platform"
@@ -124,6 +126,7 @@ main :: proc() {
 	defer if window != nil do sdl.DestroyWindow(window)
 	defer session_shutdown() // after the renderer has let go of the GPU
 
+	render_hooks()
 	if !renderer_init(window) {
 		log.error("cannot start the display; exiting")
 		return
@@ -1093,5 +1096,15 @@ platform_hooks :: proc() {
 		release_all    = seat_release_all,
 		display_pause  = kms_pause,
 		display_resume = kms_resume,
+	}
+}
+
+// What the renderer does on the shell's behalf (render/hooks.odin).
+render_hooks :: proc() {
+	render.hooks = {
+		scene_teardown = scene_shutdown,
+		capture_record = screencopy_record,
+		capture_finish = screencopy_finish,
+		frame_captured = shot_captured,
 	}
 }

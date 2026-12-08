@@ -1,5 +1,5 @@
 // Lines of text as GPU textures (the rasterizing is core/text.odin).
-package wc
+package render
 
 import "core:strings"
 

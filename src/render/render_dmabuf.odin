@@ -10,7 +10,7 @@
 //
 // The image also changes owner each frame: it belongs to the "foreign" queue family (the
 // client's GPU work) except while one of our command buffers samples it.
-package wc
+package render
 
 import "core:log"
 import "core:sys/linux"
@@ -143,7 +143,7 @@ Dmabuf_State :: struct {
 dmabuf: Dmabuf_State = {last_done_fd = -1}
 
 @(private = "file")
-YUV_FRAG := #load("../build/shaders/yuv.frag.spv")
+YUV_FRAG := #load("../../build/shaders/yuv.frag.spv")
 
 @(private = "file")
 DMABUF_EXTENSIONS := []cstring {

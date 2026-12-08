@@ -1,5 +1,5 @@
 // Textures, meshes, pipelines and command recording.
-package wc
+package render
 
 import "core:fmt"
 import "core:reflect"
@@ -199,13 +199,13 @@ mesh_destroy :: proc(m: ^Mesh) {
 
 // ---------------------------------------------------------------------------- pipelines
 
-MESH_VERT       := #load("../build/shaders/mesh.vert.spv")
-MESH_FRAG       := #load("../build/shaders/mesh.frag.spv")
-FULLSCREEN_VERT := #load("../build/shaders/fullscreen.vert.spv")
-BLOOM_FRAG      := #load("../build/shaders/bloom.frag.spv")
-POST_FRAG       := #load("../build/shaders/post.frag.spv")
-RESOLVE_FRAG    := #load("../build/shaders/resolve.frag.spv")
-FXAA_FRAG       := #load("../build/shaders/fxaa.frag.spv")
+MESH_VERT       := #load("../../build/shaders/mesh.vert.spv")
+MESH_FRAG       := #load("../../build/shaders/mesh.frag.spv")
+FULLSCREEN_VERT := #load("../../build/shaders/fullscreen.vert.spv")
+BLOOM_FRAG      := #load("../../build/shaders/bloom.frag.spv")
+POST_FRAG       := #load("../../build/shaders/post.frag.spv")
+RESOLVE_FRAG    := #load("../../build/shaders/resolve.frag.spv")
+FXAA_FRAG       := #load("../../build/shaders/fxaa.frag.spv")
 
 HDR_FORMAT   :: vk.Format.R16G16B16A16_SFLOAT
 BLOOM_LEVELS :: 6

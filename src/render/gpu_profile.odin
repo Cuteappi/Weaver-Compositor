@@ -4,7 +4,7 @@
 // Each frame slot has its own query pool: stamps are written while its command buffer
 // runs and read back the next time the slot comes round (after its fence), so reading
 // never waits on the GPU.
-package wc
+package render
 
 import "core:fmt"
 import "core:log"

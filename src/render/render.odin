@@ -1,6 +1,6 @@
 // Vulkan renderer core: instance, device selection, swapchain, frames in flight,
 // deferred destruction and screenshots.
-package wc
+package render
 
 import "wc:base"
 
@@ -512,7 +512,7 @@ renderer_shutdown :: proc() {
 		vk.DestroyCommandPool(r.device, f.cmd_pool, nil)
 	}
 	process_deletions(max(u64))
-	scene_shutdown()
+	if hooks.scene_teardown != nil do hooks.scene_teardown() // the shell frees its GPU things
 	process_deletions(max(u64)) // what the scene released (e.g. closing-window pictures)
 	for &t in r.textures {
 		if t.alive do image_destroy(t.image)
@@ -800,7 +800,7 @@ recreate_swapchain :: proc() {
 frame_begin :: proc() {
 	f := &r.frames[r.frame_slot]
 	vk_check(vk.WaitForFences(r.device, 1, &f.fence, true, max(u64)), "vkWaitForFences")
-	screencopy_finish(r.frame_slot) // frames a recorder asked for, copied out in this slot
+	if hooks.capture_finish != nil do hooks.capture_finish(r.frame_slot) // frames a recorder asked for, copied out in this slot
 	process_deletions()
 	f.staging_used = 0
 	clear(&f.uploads)
@@ -846,7 +846,7 @@ frame_render :: proc(scene_ubo: Frame_Uniforms, refl_draws, scene_draws, overlay
 	screenshot_buf: Buffer
 	if r.screenshot_path != "" || r.screenshot_capture {
 		screenshot_buf = record_screenshot(cmd)
-	} else if screencopy_record(cmd, r.swap_images[r.image_index], .COLOR_ATTACHMENT_OPTIMAL, {.COLOR_ATTACHMENT_OUTPUT}, {.COLOR_ATTACHMENT_WRITE}) {
+	} else if hooks.capture_record != nil && hooks.capture_record(cmd, r.swap_images[r.image_index], .COLOR_ATTACHMENT_OPTIMAL, {.COLOR_ATTACHMENT_OUTPUT}, {.COLOR_ATTACHMENT_WRITE}) {
 		// a recorder wants this frame (comp_screencopy.odin): it was copied out first
 		present_barrier(cmd, r.swap_images[r.image_index], .TRANSFER_SRC_OPTIMAL, {.COPY}, {.TRANSFER_READ})
 	} else {
@@ -1047,7 +1047,7 @@ finish_screenshot :: proc(buf: Buffer) {
 		r.screenshot_capture = false
 		bgra := make([]u8, w * h * 4)
 		copy(bgra, (cast([^]u8)buf.mapped)[:w * h * 4])
-		shot_captured(bgra, w, h)
+		if hooks.frame_captured != nil do hooks.frame_captured(bgra, w, h) // the screenshot tool (freeze, select)
 		if r.screenshot_path == "" {
 			buffer_destroy(buf)
 			return
