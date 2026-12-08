@@ -243,11 +243,6 @@ input_key :: proc(code: u32, down: bool) {
 		case KEY_F11, KEY_F12:
 			session_switch_vt(code - KEY_F11 + 11)
 			return
-		case KEY_BACKSPACE:
-			// Ctrl+Alt+Backspace: log out (back to the login screen)
-			log.info("Ctrl+Alt+Backspace: logging out")
-			input.quit = true
-			return
 		}
 	}
 	// a held key repeats: remember it (modifiers do not repeat)

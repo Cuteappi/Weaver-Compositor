@@ -1,6 +1,8 @@
 // The compositor's keybinds (MOD + a key).
 package wc
 
+import "core:log"
+
 import "core:os"
 import sdl "vendor:sdl3"
 
@@ -103,6 +105,10 @@ handle_keybind :: proc(sc: sdl.Scancode, shift: bool) -> bool {
 		// MOD+P: a screenshot (like Print); MOD+Shift+P: the frame-rate overlay
 		if shift do perf_toggle()
 		else do shot_full()
+	case .M:
+		// MOD+M: quit WC (as a login session: log out, back to the login screen)
+		log.info("MOD+M: quitting")
+		input.quit = true
 	case .ESCAPE:
 		if shift do input.quit = true
 		else do return false

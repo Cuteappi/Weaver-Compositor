@@ -6,7 +6,7 @@
 //   * drm: run from a text console (a VT), WC drives the display itself (libdrm,
 //     kms.odin), reads the keyboard and mouse through libinput (input_drm.odin), and gets
 //     the devices from the seat (libseat, session.odin). Ctrl+Alt+F<n> switches VTs;
-//     Ctrl+Alt+Backspace quits.
+//     MOD+M quits.
 //
 //   build/wc [--drm|--nested] [--exec CMD]... [--at SEC ACTION]... [--exit-after SEC]
 //

@@ -325,7 +325,7 @@ WC drives the hardware itself, with the standard libraries every Wayland composi
 | Keys on a VT | |
 |---|---|
 | `Ctrl+Alt+F1…F12` | switch VT (WC pauses and resumes) |
-| `Ctrl+Alt+Backspace` | quit (so does `MOD+Shift+Escape`) |
+| `MOD+M` | quit (so does `MOD+Shift+Escape`) |
 
 | Setting | |
 |---|---|
@@ -372,7 +372,7 @@ count), `weaver-session`, the default script in `/usr/share/weaver/desktop.lua`,
 as a session. In tuigreet press **F3** at the login prompt and pick it (add `--remember-session` to
 tuigreet's command in `/etc/greetd/config.toml` to keep it selected). `weaver-session` logs to
 `~/.cache/wc/session.log` and points the systemd/D-Bus activation environment at WC while
-it runs. Quitting WC (`Ctrl+Alt+Backspace`) ends the session and returns to the greeter.
+it runs. Quitting WC (`MOD+M`) ends the session and returns to the greeter.
 Slang's `slangc` is not in the Arch repos; the build finds it on `PATH`, in
 `~/.local/opt/slang`, or through `SLANGC`.
 
@@ -422,7 +422,7 @@ the frame rate.
 | `MOD+Shift+P` | frame-rate overlay: FPS, frame time, the GPU's time per frame, and a graph of recent frames against the 144 Hz and 60 Hz budgets |
 | `MOD+Shift+S` | freeze the screen, then drag a region to capture (a click takes all of it, Esc cancels) |
 | `MOD+Shift+Alt+S` or `Shift+Print` | drag a region of the live screen |
-| `MOD+Shift+Escape`, `Ctrl+Alt+Backspace`, or `weaver --quit` in a terminal | quit (as a login session: log out, back to the login screen) |
+| `MOD+M`, `MOD+Shift+Escape`, or `weaver --quit` in a terminal | quit (as a login session: log out, back to the login screen) |
 | click a monitor | fly to that workspace (click the radio to toggle 12/24 h) |
 
 Screenshots use the same keys as Caelestia on Hyprland. They are saved in
@@ -443,7 +443,7 @@ function on_window_open(app_id, title)        -- choose a workspace, and whether
   if app_id:find("firefox") then return 2 end
   if app_id == "pavucontrol" then return nil, true end
 end
-wc.bind("MOD+M", function() wc.lightning() end)
+wc.bind("MOD+SHIFT+M", function() wc.lightning() end)
 wc.layout("floating", 5)                      -- workspace 5 floats everything
 ```
 
