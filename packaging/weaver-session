@@ -1,0 +1,50 @@
+#!/bin/sh
+# Starts WC (Weaver Compositor) as a login session: what a display manager (greetd/tuigreet, GDM, SDDM) runs
+# from /usr/share/wayland-sessions/weaver.desktop. WC drives the screen and input itself
+# (DRM/KMS, libinput, libseat); this wrapper sets up the session around it.
+#
+#   - the environment a Wayland desktop session is expected to have
+#   - a log: ~/.cache/wc/session.log (the previous one is kept as session.log.old)
+#   - the systemd/D-Bus activation environment points at WC's socket while it runs, so
+#     programs started over D-Bus (DBusActivatable apps, portals, notifications) open here
+#
+# Quit WC with Ctrl+Alt+Backspace (or MOD+Shift+Escape); the session ends with it.
+# Extra arguments go to weaver.
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=WC
+export XDG_SESSION_DESKTOP=wc
+unset WAYLAND_DISPLAY DISPLAY # we are the display: WC picks its DRM backend without them
+
+log_dir="${XDG_CACHE_HOME:-$HOME/.cache}/wc"
+mkdir -p "$log_dir"
+log="$log_dir/session.log"
+[ -f "$log" ] && mv -f "$log" "$log.old"
+
+weaver --drm "$@" >"$log" 2>&1 &
+pid=$!
+trap 'kill -TERM "$pid" 2>/dev/null' TERM INT HUP
+
+# publish WC's socket to the session once it has made one
+sock=""
+i=0
+while [ $i -lt 100 ] && kill -0 "$pid" 2>/dev/null; do
+	sock=$(sed -n 's/.*Wayland socket: \([^ ]*\).*/\1/p' "$log" | head -n1)
+	[ -n "$sock" ] && break
+	sleep 0.1
+	i=$((i + 1))
+done
+if [ -n "$sock" ] && command -v dbus-update-activation-environment >/dev/null; then
+	dbus-update-activation-environment --systemd WAYLAND_DISPLAY="$sock" \
+		XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP 2>/dev/null
+	# portals started by an earlier session (Hyprland) still talk to its socket and read its
+	# desktop name: stop them, D-Bus starts them again for us with this session's environment
+	systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-wlr.service 2>/dev/null
+fi
+
+# `wait` returns early when a trapped signal arrives; keep waiting until WC has gone
+while kill -0 "$pid" 2>/dev/null; do wait "$pid"; done
+wait "$pid"
+status=$?
+[ -n "$sock" ] && systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP 2>/dev/null
+exit $status

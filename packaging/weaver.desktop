@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Weaver Compositor
+Comment=WC, a 3D Wayland compositor: your desktop is a neon terminal booth
+Exec=weaver-session
+TryExec=weaver
+Type=Application
+DesktopNames=WC

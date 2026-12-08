@@ -1,0 +1,4 @@
+# Leaks outside WC's code, reported by tools/chaos.sh: D-Bus (SDL's session bus
+# connection) and the GPU drivers' own allocations (stacks end in unnamed modules).
+leak:libdbus-1.so
+leak:<unknown module>

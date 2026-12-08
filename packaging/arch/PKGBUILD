@@ -1,0 +1,72 @@
+# Arch package for WC, the Weaver Compositor, built from this working tree (not a download). In this directory:
+#
+#   makepkg -si
+#
+# The tree is copied into src/ here first, so the package is built in release mode without
+# touching your own build/ directory. (This file is not in the project root because makepkg
+# uses ./src as its scratch directory, and the root's src/ is WC's source code.)
+#
+# Installs:
+#   /usr/bin/weaver                            the compositor (not "wc": that is coreutils' word count)
+#   /usr/bin/weaver-session                    the login-session wrapper (log, environment)
+#   /usr/share/wayland-sessions/weaver.desktop the entry display managers list (tuigreet: F3)
+#   /usr/share/weaver/desktop.lua              the default desktop script
+#   /usr/share/weaver/fonts/Michroma-Regular.ttf the TV cases' lettering (SIL OFL 1.1)
+#   /usr/share/weaver/fonts/Doto-Bold.ttf        the TVs' dot-matrix title strips (SIL OFL 1.1)
+#   /usr/share/weaver/textures/bullet_hole_*.png the pistol's bullet holes (RGBA, transparent)
+#   /usr/share/xdg-desktop-portal/wc-portals.conf  screen capture goes to xdg-desktop-portal-wlr
+#   /etc/xdg/xdg-desktop-portal-wlr/WC            ... which shares WC's one output without a picker
+
+pkgname=weaver
+pkgver=0.1.0.r20261208.010221
+pkgrel=1
+pkgdesc='Weaver Compositor (WC): a 3D Wayland compositor in Odin and Vulkan, your desktop is a neon terminal booth'
+arch=(x86_64)
+license=(custom)
+depends=(libdrm libinput libxkbcommon lua sdl3 seatd systemd-libs vulkan-icd-loader)
+makedepends=(odin wayland wayland-protocols)
+optdepends=(
+	'foot: the default terminal (MOD+Q; set WC_TERMINAL for another)'
+	'ffmpeg: Deck B plays your ~/Music'
+	'adwaita-cursors: a cursor theme for the console session'
+	'xdg-desktop-portal-wlr: screen recording and sharing (OBS, browsers) in a WC session'
+)
+options=(!debug)
+backup=(etc/xdg/xdg-desktop-portal-wlr/WC)
+
+_root="$(realpath "$startdir/../..")"
+
+# A new version on every build, so pacman upgrades instead of refusing a reinstall.
+pkgver() {
+	printf '0.1.0.r%s' "$(date +%Y%m%d.%H%M%S)"
+}
+
+prepare() {
+	rm -rf "$srcdir/wc"
+	mkdir -p "$srcdir/wc"
+	tar -C "$_root" --exclude=./.git --exclude=./build --exclude=./docs --exclude=./packaging/arch -cf - . |
+		tar -C "$srcdir/wc" -xf -
+}
+
+build() {
+	cd "$srcdir/wc"
+	# Slang's compiler is not in the Arch repos: the build finds `slangc` on PATH, in
+	# ~/.local/opt/slang, or wherever SLANGC points.
+	odin run build_wc.odin -file -- release
+}
+
+package() {
+	cd "$srcdir/wc"
+	install -Dm755 build/wc "$pkgdir/usr/bin/weaver"
+	install -Dm755 packaging/weaver-session "$pkgdir/usr/bin/weaver-session"
+	install -Dm644 packaging/weaver.desktop "$pkgdir/usr/share/wayland-sessions/weaver.desktop"
+	install -Dm644 scripts/desktop.lua "$pkgdir/usr/share/weaver/desktop.lua"
+	install -Dm644 assets/fonts/Michroma-Regular.ttf "$pkgdir/usr/share/weaver/fonts/Michroma-Regular.ttf"
+	install -Dm644 assets/fonts/Doto-Bold.ttf "$pkgdir/usr/share/weaver/fonts/Doto-Bold.ttf"
+	install -Dm644 -t "$pkgdir/usr/share/weaver/textures" assets/textures/bullet_hole_*.png
+	install -Dm644 assets/fonts/Michroma-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Michroma-OFL.txt"
+	install -Dm644 assets/fonts/Doto-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Doto-OFL.txt"
+	install -Dm644 packaging/wc-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/wc-portals.conf"
+	install -Dm644 packaging/xdpw-WC.conf "$pkgdir/etc/xdg/xdg-desktop-portal-wlr/WC"
+	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
