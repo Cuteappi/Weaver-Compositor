@@ -333,7 +333,9 @@ toplevel_send_configure :: proc(t: ^Toplevel) {
 	// windows get "fullscreen".
 	if t.fullscreen {
 		append(&states, u32(S.Fullscreen))
-	} else if !t.floating {
+	} else if !t.floating && t.size.x > 0 && t.size.y > 0 {
+		// (only with a size: "maximized" with 0x0, as in the first configure before the
+		// window has a tile, breaks the protocol, and Qt complains)
 		append(&states, u32(S.Maximized))
 		if wl.resource_get_version(t.resource) >= wl.XDG_TOPLEVEL_CONFIGURE_BOUNDS_SINCE {
 			append(&states, u32(S.Tiled_Left), u32(S.Tiled_Right), u32(S.Tiled_Top), u32(S.Tiled_Bottom))
