@@ -11,7 +11,7 @@
 --   wc.pulse(id [, power])  screen glitch          wc.effect(n, "screen"|"crt")
 --   wc.veins(id, glow)      screen brightness      wc.dot(n [, size]) CRT pixel size 1..8
 --   wc.spawn(cmd)           launch a client        wc.notify(text)
---   wc.lightning()          a lightning strike
+--   wc.lightning()          a lightning strike (they also come by themselves)
 --   wc.bind("MOD+G", fn)    keybind (MOD = the compositor modifier)
 --   wc.clock_format(fmt)    strftime format for the clock
 --   wc.time()  wc.clock()  wc.window_title(n)  print(...)
@@ -62,8 +62,7 @@ function on_prop(name)
   return false -- keep the default behaviour
 end
 
--- MOD+L: lightning on demand (it takes over MOD+L, focus right: MOD+Right still does that). MOD+SHIFT+C: every screen goes plain (press again for CRTs).
-wc.bind("MOD+L", function() wc.lightning() end)
+-- MOD+SHIFT+C: every screen goes plain (press again for CRTs).
 
 local retro = true -- every screen starts as a CRT
 wc.bind("MOD+SHIFT+C", function()

@@ -393,7 +393,7 @@ the frame rate.
 | `MOD+Q` | launch a terminal (`$WC_TERMINAL`, default foot) |
 | `MOD+1…9` | go to workspace |
 | `MOD+Alt+1…9` | send the focused window to that workspace (`MOD+Shift+1…9` when MOD is Alt): it slides off its screen towards that TV, the camera switches there, and it slides onto the new screen |
-| `MOD+H/J/K` or arrows | focus the window in that direction (`MOD+L` is lightning, from the desktop script) |
+| `MOD+H/J/K/L` or arrows | focus the window in that direction |
 | `MOD+Shift+H/J/K/L` or arrows | swap with the window in that direction |
 | `Alt+Space` | cycle the layout: dwindle, master, floating |
 | `MOD+[` / `MOD+]` | shrink / grow the master (first split) |
@@ -443,7 +443,7 @@ function on_window_open(app_id, title)        -- choose a workspace, and whether
   if app_id:find("firefox") then return 2 end
   if app_id == "pavucontrol" then return nil, true end
 end
-wc.bind("MOD+L", function() wc.lightning() end)
+wc.bind("MOD+SHIFT+N", function() wc.spawn("thunar") end)
 wc.layout("floating", 5)                      -- workspace 5 floats everything
 ```
 
