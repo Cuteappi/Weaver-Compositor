@@ -354,6 +354,7 @@ render_hooks :: proc() {
 		scene_teardown = scene_shutdown,
 		capture_record = screencopy_record,
 		capture_finish = screencopy_finish,
+		wait_dispatch  = comp_dispatch,
 		frame_captured = shot_captured,
 	}
 }

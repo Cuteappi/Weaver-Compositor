@@ -646,6 +646,10 @@ comp_shutdown :: proc() {
 comp_dispatch :: proc() {
 	wl.event_loop_dispatch(comp.loop, 0)
 	comp_release_buffers()
+	// the answers go out now, not with the next frame's callbacks: a client in a
+	// conversation (a recorder: "which buffer?", "this one", "ready") would otherwise
+	// wait a whole frame for each step
+	wl.display_flush_clients(comp.display)
 }
 
 // After presenting: tell clients the frame was shown so they draw the next one.

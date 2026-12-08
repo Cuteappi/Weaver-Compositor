@@ -11,8 +11,16 @@
 // The copy must not stall the compositor. Reading a GPU image on the CPU right after drawing
 // it would mean waiting for the GPU every frame. Instead the frame's own command buffer also
 // copies the finished image into a host-visible *readback buffer* (one per frame slot), and
-// the copy into the client's buffer happens when that slot comes round again (frame_begin
-// has waited for its fence by then anyway): a frame or two of latency, no waiting.
+// it is read once that slot comes round again (frame_begin has waited for its fence by then
+// anyway): no waiting.
+//
+// And no round trips through frames either. A recorder asks for one frame at a time, and
+// each step of the conversation above lands on the next pass of the main loop; served
+// strictly in order (the request, then a copy in the next frame, the answer one frame
+// later) a frame took four of WC's, 33 fps on a 144 Hz display. So while a recorder is
+// active (it asked within the last second) every frame is copied out, and a copy request
+// is answered at once from the newest finished frame it has not had yet: the recorder gets
+// every frame WC draws.
 //
 // Only wl_shm buffers (memory the client shares with us): the portal and grim fall back to
 // them when no dma-buf format is offered.
@@ -28,24 +36,41 @@ import "packages:wl"
 SCREENCOPY_FORMAT :: u32(wl.Wl_Shm_Format.Xrgb8888) // B, G, R, X bytes: what our swap images hold
 
 Screencopy_State :: enum {
-	Offered,   // buffer events sent, waiting for copy
-	Queued,    // the client gave a buffer: copy the next rendered frame
-	In_Flight, // the copy is recorded into frame slot `slot`
-	Done,      // ready or failed was sent: the client destroys it next
+	Offered, // buffer events sent, waiting for copy
+	Queued,  // the client gave a buffer: fill it with the next frame it has not had
+	Done,    // ready or failed was sent: the client destroys it next
 }
 
 Screencopy_Frame :: struct {
 	resource:    ^wl.Resource,
+	manager:     ^Screencopy_Manager,
 	region:      [4]i32, // x, y, w, h in output pixels
 	state:       Screencopy_State,
 	with_damage: bool,
 	buffer:      ^wl.Resource,
 	buffer_gone: wl.Listener, // the client destroyed the buffer before we filled it
-	slot:        int,
+}
+
+// One per bound manager (a recorder): the newest frame it was given, so it is never given
+// the same one twice.
+Screencopy_Manager :: struct {
+	last_seq: u64,
 }
 
 @(private = "file")
 frames: [dynamic]^Screencopy_Frame
+
+@(private = "file")
+Capture :: struct {
+	active_until: u64,              // copy every frame out until then (a second after the last request)
+	seq:          u64,              // frames copied out so far
+	slot_seq:     [MAX_FRAMES]u64,  // which frame each slot's readback holds (when finished)
+	latest:       int,              // the slot holding the newest finished frame (-1: none)
+	latest_seq:   u64,
+}
+
+@(private = "file")
+capture := Capture{latest = -1}
 
 // Per frame slot: the finished picture in host memory (see the top of the file).
 @(private = "file")
@@ -97,6 +122,15 @@ frame_copy :: proc(resource: ^wl.Resource, buffer: ^wl.Resource, with_damage: bo
 		f.buffer = nil
 	}
 	wl.resource_add_destroy_listener(buffer, &f.buffer_gone)
+	capture_touch()
+	// a finished frame this recorder has not had yet: now
+	if capture.latest >= 0 && capture.latest_seq > f.manager.last_seq do frame_fill(f, capture.latest)
+}
+
+// A recorder is at work: keep copying frames out for another second.
+@(private = "file")
+capture_touch :: proc() {
+	capture.active_until = time_ns() + 1_000_000_000
 }
 
 @(private = "file")
@@ -116,6 +150,8 @@ new_frame :: proc(client: ^wl.Client, manager: ^wl.Resource, id: u32, region: [4
 	if res == nil { wl.client_post_no_memory(client); return }
 	f := new(Screencopy_Frame)
 	f.resource, f.region = res, region
+	f.manager = (^Screencopy_Manager)(wl.resource_get_user_data(manager))
+	capture_touch()
 	wl.resource_set_implementation(res, &frame_impl, f, frame_destroyed)
 	append(&frames, f)
 	if region[2] <= 0 || region[3] <= 0 {
@@ -145,9 +181,16 @@ manager_impl := wl.Zwlr_Screencopy_Manager_V1_Requests {
 
 @(private = "file")
 bind_screencopy :: proc "c" (client: ^wl.Client, data: rawptr, version: u32, id: u32) {
+	context = base.g_context
 	res := wl.resource_create(client, &wl.zwlr_screencopy_manager_v1_interface, i32(version), id)
 	if res == nil { wl.client_post_no_memory(client); return }
-	wl.resource_set_implementation(res, &manager_impl, nil, nil)
+	wl.resource_set_implementation(res, &manager_impl, new(Screencopy_Manager), proc "c" (res: ^wl.Resource) {
+		context = base.g_context
+		m := (^Screencopy_Manager)(wl.resource_get_user_data(res))
+		// a frame can outlive its manager: it then takes any frame
+		for f in frames do if f.manager == m do f.manager = nil
+		free(m)
+	})
 }
 
 // xdg-output: the output's name and its size in the desktop's coordinates (one output, at 0,0).
@@ -199,29 +242,29 @@ screencopy_shutdown :: proc() {
 	delete(frames)
 	vk.DeviceWaitIdle(r.device)
 	for &rb in readback do readback_free(&rb)
+	capture = {latest = -1}
 }
 
 // ---------------------------------------------------------------------------- the copy
 
-// Is a client waiting for a frame? (The main loop then renders at full rate instead of idling.)
+// Is a recorder at work? (The main loop then renders at full rate instead of idling.)
 screencopy_wanted :: proc() -> bool {
-	for f in frames do if f.state == .Queued || f.state == .In_Flight do return true
-	return false
+	for f in frames do if f.state == .Queued do return true
+	return time_ns() < capture.active_until
 }
 
 // Records, at the end of this frame, a copy of the finished image (`image`, in layout
-// `from`) into this slot's readback buffer, if any client is waiting. Leaves the image in
-// TRANSFER_SRC_OPTIMAL and returns true if it recorded one (the caller then hands the image
-// to the display from that layout).
+// `from`) into this slot's readback buffer, while a recorder is at work. Leaves the image
+// in TRANSFER_SRC_OPTIMAL and returns true if it recorded one (the caller then hands the
+// image to the display from that layout).
 screencopy_record :: proc(cmd: vk.CommandBuffer, image: vk.Image, from: vk.ImageLayout, src_stage: vk.PipelineStageFlags2, src_access: vk.AccessFlags2) -> bool {
-	queued := false
-	for f in frames do if f.state == .Queued do queued = true
-	if !queued do return false
+	if !screencopy_wanted() do return false
 	slot := r.frame_slot
 	rb := &readback[slot]
 	w, h := r.swap_extent.width, r.swap_extent.height
 	if rb.size != {w, h} {
 		readback_free(rb) // (this slot's previous frame is finished: frame_begin waited for it)
+		if capture.latest == slot do capture.latest = -1
 		if !readback_alloc(rb, w, h) do return false
 	}
 	transition(cmd, image, from, .TRANSFER_SRC_OPTIMAL, src_stage, src_access, {.COPY}, {.TRANSFER_READ})
@@ -234,51 +277,62 @@ screencopy_record :: proc(cmd: vk.CommandBuffer, image: vk.Image, from: vk.Image
 			dstStageMask = {.HOST}, dstAccessMask = {.HOST_READ},
 		},
 	})
-	for f in frames do if f.state == .Queued {
-		f.state, f.slot = .In_Flight, slot
-	}
+	// this slot is being written again: it is not a finished frame until its fence says so
+	if capture.latest == slot do capture.latest = -1
+	capture.seq += 1
+	capture.slot_seq[slot] = capture.seq
 	return true
 }
 
-// Frame slot `slot` is finished (frame_begin waited for its fence): fill the buffers of the
-// frames copied in it and tell their clients.
+// Frame slot `slot` is finished (frame_begin waited for its fence): if it holds a copied
+// frame, that is now the newest, and the recorders waiting for one get it.
 screencopy_finish :: proc(slot: int) {
+	seq := capture.slot_seq[slot]
+	if seq == 0 || seq <= capture.latest_seq || readback[slot].buf == 0 do return
+	capture.slot_seq[slot] = 0
+	capture.latest, capture.latest_seq = slot, seq
 	rb := &readback[slot]
-	any := false
-	for f in frames do if f.state == .In_Flight && f.slot == slot do any = true
-	if !any do return
 	if !rb.coherent {
 		vk.InvalidateMappedMemoryRanges(r.device, 1, &vk.MappedMemoryRange{sType = .MAPPED_MEMORY_RANGE, memory = rb.mem, size = vk.DeviceSize(vk.WHOLE_SIZE)})
 	}
-	ts, _ := linux.clock_gettime(.MONOTONIC)
-	for f in frames {
-		if f.state != .In_Flight || f.slot != slot do continue
-		f.state = .Done
-		x, y, w, h := f.region[0], f.region[1], f.region[2], f.region[3]
-		ok := f.buffer != nil && x + w <= i32(rb.size.x) && y + h <= i32(rb.size.y)
-		if ok {
-			b := wl.shmem_buffer_get(f.buffer)
-			stride := int(wl.shmem_buffer_get_stride(b))
-			dst := cast([^]u8)wl.shmem_buffer_get_data(b)
-			row := int(w) * 4
-			wl.shmem_buffer_begin_access(b)
+	for f in frames do if f.state == .Queued && (f.manager == nil || f.manager.last_seq < seq) do frame_fill(f, slot)
+}
+
+// Fills a queued frame's buffer from slot `slot`'s readback and tells the client.
+@(private = "file")
+frame_fill :: proc(f: ^Screencopy_Frame, slot: int) {
+	rb := &readback[slot]
+	f.state = .Done
+	if f.manager != nil do f.manager.last_seq = capture.latest_seq
+	x, y, w, h := f.region[0], f.region[1], f.region[2], f.region[3]
+	ok := f.buffer != nil && x + w <= i32(rb.size.x) && y + h <= i32(rb.size.y)
+	if ok {
+		b := wl.shmem_buffer_get(f.buffer)
+		stride := int(wl.shmem_buffer_get_stride(b))
+		dst := cast([^]u8)wl.shmem_buffer_get_data(b)
+		row := int(w) * 4
+		wl.shmem_buffer_begin_access(b)
+		if stride == row && x == 0 && w == i32(rb.size.x) {
+			copy(dst[:row * int(h)], rb.mapped[int(y) * row:][:row * int(h)]) // one block
+		} else {
 			for j in 0 ..< int(h) {
 				src := (int(y) + j) * int(rb.size.x) * 4 + int(x) * 4
 				copy(dst[j * stride:][:row], rb.mapped[src:][:row])
 			}
-			wl.shmem_buffer_end_access(b)
-			wl.listener_detach(&f.buffer_gone)
 		}
-		f.buffer = nil
-		if !ok {
-			wl.zwlr_screencopy_frame_v1_send_failed(f.resource)
-			continue
-		}
-		wl.zwlr_screencopy_frame_v1_send_flags(f.resource, 0)
-		if f.with_damage do wl.zwlr_screencopy_frame_v1_send_damage(f.resource, 0, 0, u32(w), u32(h))
-		sec := u64(ts.time_sec)
-		wl.zwlr_screencopy_frame_v1_send_ready(f.resource, u32(sec >> 32), u32(sec), u32(ts.time_nsec))
+		wl.shmem_buffer_end_access(b)
+		wl.listener_detach(&f.buffer_gone)
 	}
+	f.buffer = nil
+	if !ok {
+		wl.zwlr_screencopy_frame_v1_send_failed(f.resource)
+		return
+	}
+	ts, _ := linux.clock_gettime(.MONOTONIC)
+	wl.zwlr_screencopy_frame_v1_send_flags(f.resource, 0)
+	if f.with_damage do wl.zwlr_screencopy_frame_v1_send_damage(f.resource, 0, 0, u32(w), u32(h))
+	sec := u64(ts.time_sec)
+	wl.zwlr_screencopy_frame_v1_send_ready(f.resource, u32(sec >> 32), u32(sec), u32(ts.time_nsec))
 }
 
 @(private = "file")

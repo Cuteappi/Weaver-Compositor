@@ -163,7 +163,12 @@ vk_check :: proc(res: vk.Result, what: string, loc := #caller_location) {
 frame_begin :: proc() {
 	f := &r.frames[r.frame_slot]
 	w0 := base.time_ns()
-	vk_check(vk.WaitForFences(r.device, 1, &f.fence, true, max(u64)), "vkWaitForFences")
+	for {
+		res := vk.WaitForFences(r.device, 1, &f.fence, true, 1_000_000 if hooks.wait_dispatch != nil else max(u64))
+		if res == .SUCCESS do break
+		if res != .TIMEOUT do vk_check(res, "vkWaitForFences")
+		hooks.wait_dispatch()
+	}
 	r.wait_ns += base.time_ns() - w0
 	if hooks.capture_finish != nil do hooks.capture_finish(r.frame_slot) // frames a recorder asked for, copied out in this slot
 	process_deletions()

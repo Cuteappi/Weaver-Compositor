@@ -14,6 +14,9 @@ Hooks :: struct {
 	capture_finish: proc(slot: int),
 	// a frame the screenshot tool asked for (r.screenshot_capture), as BGRA pixels it now owns
 	frame_captured: proc(bgra: []u8, w, h: u32),
+	// while waiting for the GPU to finish a frame: handle what clients sent meanwhile (the
+	// wait is most of a GPU-bound frame; a recorder's requests are answered in it)
+	wait_dispatch: proc(),
 }
 
 hooks: Hooks
