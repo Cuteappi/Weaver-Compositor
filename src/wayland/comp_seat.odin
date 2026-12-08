@@ -25,6 +25,8 @@ Seat :: struct {
 
 	pointer_focus:   ^Surface,
 	pointer_window:  Window,
+	press_window:    Window, // the window last clicked in, and when (ns): a client's own
+	press_ns:        u64,    // maximize button counts only right after a click (tiling.odin)
 	buttons:         [dynamic]u32,
 	grab_surface:    ^Surface, // implicit grab: the surface a button was pressed on
 	grab_origin:     [2]i32,   // its origin in window pixels when the grab started
@@ -492,6 +494,7 @@ seat_pointer_button :: proc(button: u32, pressed: bool) {
 	}
 
 	if pressed {
+		seat.press_window, seat.press_ns = seat.pointer_window, time_ns()
 		// A click outside the grabbing popup's client dismisses the popup chain.
 		if len(seat.popup_grabs) > 0 {
 			grab_client := seat.popup_grabs[0].resource != nil ? wl.resource_get_client(seat.popup_grabs[0].resource) : nil

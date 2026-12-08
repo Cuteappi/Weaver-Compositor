@@ -170,9 +170,15 @@ xdg_output_manager_impl := wl.Zxdg_Output_Manager_V1_Requests {
 			wl.zxdg_output_v1_send_name(res, "WC-1")
 			wl.zxdg_output_v1_send_description(res, "WC 3D scene")
 		}
-		// from version 3 wl_output.done ends the burst (sent when the output was bound);
-		// before it, xdg_output.done does
-		if version < 3 do wl.zxdg_output_v1_send_done(res)
+		// The burst of output details ends with a done event, so a client applies them all
+		// at once: before version 3 xdg_output.done, from version 3 the wl_output's own done,
+		// sent again now (its first done came before these). Without it a client sees the
+		// output as half-described (SDL crashes on that).
+		if version < 3 {
+			wl.zxdg_output_v1_send_done(res)
+		} else if output != nil && wl.resource_get_version(output) >= wl.WL_OUTPUT_DONE_SINCE {
+			wl.wl_output_send_done(output)
+		}
 	},
 	destroy = req_destroy,
 }

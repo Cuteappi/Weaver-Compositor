@@ -19,7 +19,7 @@
 #   /etc/xdg/xdg-desktop-portal-wlr/WC            ... which shares WC's one output without a picker
 
 pkgname=weaver
-pkgver=0.1.0.r20261208.010221
+pkgver=0.1.0.r20261208.031602
 pkgrel=1
 pkgdesc='Weaver Compositor (WC): a 3D Wayland compositor in Odin and Vulkan, your desktop is a neon terminal booth'
 arch=(x86_64)

@@ -375,7 +375,23 @@ scene_handle_window_events :: proc() {
 		case .Request_Fullscreen:
 			if ws, i := workspace_of(ev.window); ws != nil do ws.screen.tiles[i].fullscreen = window_hints(ev.window).want_fullscreen
 		case .Request_Maximize:
-			if ws, i := workspace_of(ev.window); ws != nil do ws.screen.tiles[i].maximized = window_hints(ev.window).want_maximized
+			// A window asks to be maximized. An app restoring the state it was closed in does
+			// that on its own (Electron apps such as VSCodium and T3 Code reopen maximized, and
+			// those that need the keyring do it only once you have typed its password), which on
+			// a tiling desktop covers the other windows instead of taking a tile. So a request
+			// counts only right after a click in that window: its maximize button, a
+			// double-click on its title bar. MOD+Shift+F maximizes anything; leaving maximized
+			// is always allowed.
+			if ws, i := workspace_of(ev.window); ws != nil {
+				t := &ws.screen.tiles[i]
+				want := window_hints(ev.window).want_maximized
+				clicked := comp.seat.press_window == ev.window && time_ns() - comp.seat.press_ns < 1_500_000_000
+				if want && !clicked {
+					log.debugf("ignoring %q's maximize request (not right after a click in it)", window_app_id(ev.window))
+				} else {
+					t.maximized = want
+				}
+			}
 		case .Request_Move:
 			if len(comp.seat.buttons) > 0 do tiling_begin_drag(ev.window, false)
 		case .Request_Activate:
