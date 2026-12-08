@@ -62,8 +62,8 @@ function on_prop(name)
   return false -- keep the default behaviour
 end
 
--- MOD+SHIFT+M: lightning on demand (MOD+M quits WC). MOD+SHIFT+C: every screen goes plain (press again for CRTs).
-wc.bind("MOD+SHIFT+M", function() wc.lightning() end)
+-- MOD+L: lightning on demand (it takes over MOD+L, focus right: MOD+Right still does that). MOD+SHIFT+C: every screen goes plain (press again for CRTs).
+wc.bind("MOD+L", function() wc.lightning() end)
 
 local retro = true -- every screen starts as a CRT
 wc.bind("MOD+SHIFT+C", function()
