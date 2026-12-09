@@ -663,7 +663,11 @@ comp_frame_done :: proc(time_ms: u32, shown: u64) {
 		// on a screen that was not redrawn (out of view): let it draw once a second, not at
 		// the display's rate (tiling.odin tube_needed)
 		hidden := s.on_screen_seq == shown && s.shown_seq != shown
-		if hidden && now - s.callback_ns < 1_000_000_000 do continue
+		// ... except while something records: a recorder's own window (OBS) draws its
+		// output on the thread that draws its preview, so slowing its frame callbacks
+		// would slow the recording down to them. Then hidden windows run at up to 60 Hz.
+		budget := u64(16_000_000) if screencopy_wanted() else 1_000_000_000
+		if hidden && now - s.callback_ns < budget do continue
 		s.callback_ns = now
 		for cb in s.frame_current {
 			wl.wl_callback_send_done(cb, time_ms)
