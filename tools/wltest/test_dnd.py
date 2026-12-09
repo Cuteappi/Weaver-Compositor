@@ -1,11 +1,12 @@
 """Drag and drop between two clients, driven by WC's scripted pointer:
 
   build/wc --exec 'python3 tools/wltest/test_dnd.py /tmp/result' \\
-           --at 3 down:200,200 --at 3.3 move:500,600 --at 3.6 move:700,850 --at 4 up:700,850
+           --at 3 down:400,300 --at 3.3 move:800,500 --at 3.6 move:1150,700 --at 4 up:1150,700
 
-Client A (the first tile: top or left, depending on the window's shape) starts a drag of
-"text/plain" when the button goes down on it. Client B (the second tile: bottom or right)
-accepts, receives the data on drop and finishes. The scripted points work for both splits.
+Client A (the first tile, on the left) starts a drag of "text/plain" when the button goes
+down on it. Client B (the second tile, on the right) accepts, receives the data on drop and
+finishes. The points suit a landscape output from 1280x800 (the SDL window) to 1920x1080:
+the press lands in the left tile and the drop in the right one.
 """
 import os
 import struct

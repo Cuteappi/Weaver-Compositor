@@ -236,8 +236,8 @@ main :: proc() {
 		shot_update()
 		physics_update(dt)
 		editor_update()
-		if !editor.active && !shot_selecting() && (input.mouse_moved || scene.camera.flying) do pointer_update()
-		input.mouse_moved = false
+		if !editor.active && !shot_selecting() && (input.mouse_moved || scene.camera.flying || comp.seat.repick) do pointer_update()
+		input.mouse_moved, comp.seat.repick = false, false
 
 		screens_prepare()
 		draws := scene_build_draws()

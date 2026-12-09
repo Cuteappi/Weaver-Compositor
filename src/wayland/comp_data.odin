@@ -269,10 +269,13 @@ offer_set_actions :: proc "c" (client: ^wl.Client, resource: ^wl.Resource, actio
 		wl.post_error(resource, u32(wl.Wl_Data_Offer_Error.Invalid_Action), "the preferred action must be one of the actions")
 		return
 	}
-	if !o.dnd || o.dropped {
+	if !o.dnd {
 		wl.post_error(resource, u32(wl.Wl_Data_Offer_Error.Invalid_Offer), "set_actions on an offer that is not being dragged")
 		return
 	}
+	// After the drop it is legal too: GTK repeats its choice, and an "ask" drop names
+	// the action the user picked from its menu. Only the ask can still change.
+	if o.dropped && o.action != DND_ASK do return
 	o.actions, o.preferred = actions, preferred
 	offer_update_action(o)
 }
@@ -589,6 +592,9 @@ drag_drop :: proc() {
 			if dev.client == d.focus.client && dev.kind == .Clipboard do wl.wl_data_device_send_drop(dev.resource)
 		}
 		if wl.resource_get_version(d.source.resource) >= 3 do wl.wl_data_source_send_dnd_drop_performed(d.source.resource)
+		// No leave after a drop (as Weston): the target is still reading the data, and
+		// GTK treats a leave as the drag going away, which can throw the drop out.
+		d.focus, d.offer = nil, nil
 		drag_end(cancelled = false)
 	} else {
 		drag_end(cancelled = true)

@@ -30,6 +30,7 @@ Seat :: struct {
 	buttons:         [dynamic]u32,
 	grab_surface:    ^Surface, // implicit grab: the surface a button was pressed on
 	grab_origin:     [2]i32,   // its origin in window pixels when the grab started
+	repick:          bool,     // the pointer's target must be found again (a drag ended)
 
 	cursor_surface:  ^Surface,
 	cursor_hotspot:  [2]i32,
@@ -226,11 +227,13 @@ seat_drag_started :: proc() {
 	pointer_enter(nil, {})
 }
 
-// The drag is over: the next motion enters whatever is under the pointer again.
+// The drag is over: whatever is under the pointer gets it back on the next frame
+// (without waiting for the mouse to move, so a click right after a drop lands).
 seat_drag_ended :: proc() {
 	seat := &comp.seat
 	seat.grab_surface = nil
 	clear(&seat.buttons)
+	seat.repick = true
 }
 
 // The surface holding keyboard focus stopped being shown (a menu closed): focus goes to
