@@ -217,7 +217,7 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
   mapping lands on a whole number of output pixels (`dock_mpp`, `picture_rect`): flying in,
   the 3D picture lines up with the flat, pixel-exact one. Docked windows use nearest sampling.
 - **Floating windows**: dialogs and fixed-size windows float by themselves, `MOD+V` floats
-  any window, and the **floating layout** (`Alt+Space` cycles dwindle → master → floating)
+  any window, and the **floating layout** (the TV's LAYOUT knob, or `Alt+Space` in a session of its own, cycles dwindle → master → floating)
   floats a whole workspace, leaving every window where it was. New floating windows open
   at the size they choose, centred and cascaded; `MOD+drag` moves them, `MOD+right drag`
   resizes, apps can move/resize them from their own title bars, and clicking one raises it.
@@ -404,13 +404,13 @@ the frame rate.
 | `MOD+Alt+1…9` | send the focused window to that workspace (`MOD+Shift+1…9` when MOD is Alt): it slides off its screen towards that TV, the camera switches there, and it slides onto the new screen |
 | `MOD+H/J/K/L` or arrows | focus the window in that direction |
 | `MOD+Shift+H/J/K/L` or arrows | swap with the window in that direction |
-| `Alt+Space` | cycle the layout: dwindle, master, floating |
+| `Alt+Space` | as its own session: cycle the layout (dwindle, master, floating); nested in an SDL window: the drawer launcher |
 | `MOD+[` / `MOD+]` | shrink / grow the master (first split) |
 | `MOD+Shift+Enter` | make the focused window the master |
 | `MOD+F` / `MOD+Shift+F` | fullscreen / maximize |
 | `MOD+V` | toggle floating (dialogs, fixed-size windows and password prompts float by themselves, centred; a prompt keeps the keyboard until it closes) |
 | `MOD+left drag` / `MOD+right drag` on a window | move (drop on a tile to swap) / resize |
-| `Super+Space` (or `MOD+D`) | the drawer launcher (apps you install while WC runs show up in it within two seconds) |
+| `Super+Space` (or `MOD+D`; nested, `Alt+Space`) | the drawer launcher (apps you install while WC runs show up in it within two seconds) |
 | click a window | focus it |
 | `MOD+0` / `MOD+\`` | overview |
 | `MOD+Tab` / `MOD+Shift+Tab` | next / previous workspace |

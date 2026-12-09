@@ -58,10 +58,8 @@ handle_keybind :: proc(sc: sdl.Scancode, shift: bool) -> bool {
 		if shift do tiling_swap_dir(dir)
 		else do tiling_focus_dir(dir)
 	case .SPACE:
-		// Super+Space: the launcher; Alt+Space: the layout (see handle_event: Alt+Space
-		// works when MOD is Super too)
-		if mod_state() & sdl.KMOD_GUI != {} do drawers_launcher_toggle()
-		else do tiling_toggle_layout()
+		// (handle_event takes Super+Space and Alt+Space first; this is for MOD = Ctrl)
+		drawers_launcher_toggle()
 	case .D:
 		// the booth's drawers are the launcher
 		drawers_launcher_toggle()

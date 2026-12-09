@@ -50,12 +50,13 @@ handle_event :: proc(ev: ^sdl.Event) {
 			return
 		}
 		sc := int(k.scancode)
-		// Super+Space opens the launcher and Alt+Space cycles the layout (dwindle, master,
-		// floating), whichever key MOD is
+		// Super+Space opens the launcher, whichever key MOD is. Alt+Space: nested (in an
+		// SDL window, where the host keeps Super) the launcher too; as its own session it
+		// cycles the layout (dwindle, master, floating)
 		if k.down && k.scancode == .SPACE && k.mod & (sdl.KMOD_CTRL | sdl.KMOD_SHIFT) == {} {
 			gui, alt := k.mod & sdl.KMOD_GUI != {}, k.mod & sdl.KMOD_ALT != {}
 			if gui != alt {
-				if gui do drawers_launcher_toggle()
+				if gui || base.backend == .Nested do drawers_launcher_toggle()
 				else do tiling_toggle_layout()
 				if sc < len(input.consumed) do input.consumed[sc] = true
 				return

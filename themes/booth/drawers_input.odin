@@ -134,9 +134,9 @@ drawers_launcher_toggle :: proc() {
 drawers_key :: proc(sc: sdl.Scancode, key: sdl.Keycode, mod: sdl.Keymod, down: bool) -> bool {
 	d := &drawers
 	if d.view < 0 || !down do return false
-	// MOD+D or Super+Space closes it; other MOD keys go to the compositor
+	// MOD+D, Super+Space or MOD+Space closes it; other MOD keys go to the compositor
 	if mod & input_mod() != {} || mod & sdl.KMOD_GUI != {} {
-		if sc != .D && !(sc == .SPACE && mod & sdl.KMOD_GUI != {}) do return false
+		if sc != .D && !(sc == .SPACE && mod & (sdl.KMOD_GUI | input_mod()) != {}) do return false
 		drawers_leave()
 		return true
 	}
