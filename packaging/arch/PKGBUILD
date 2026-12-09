@@ -16,10 +16,11 @@
 #   /usr/share/weaver/fonts/Doto-Bold.ttf        the TVs' dot-matrix title strips (SIL OFL 1.1)
 #   /usr/share/weaver/textures/bullet_hole_*.png the pistol's bullet holes (RGBA, transparent)
 #   /usr/share/xdg-desktop-portal/wc-portals.conf  screen capture goes to xdg-desktop-portal-wlr
-#   /etc/xdg/xdg-desktop-portal-wlr/WC            ... which shares WC's one output without a picker
+#   /etc/xdg/xdg-desktop-portal-wlr/WC            ... which shares the booth or one window
+#   /usr/lib/weaver/weaver-share-picker           ... picked from a menu when an app can share windows
 
 pkgname=weaver
-pkgver=0.1.0.r20261208.034700
+pkgver=0.1.0.r20261208.233908
 pkgrel=1
 pkgdesc='Weaver Compositor (WC): a 3D Wayland compositor in Odin and Vulkan, your desktop is a neon terminal booth'
 arch=(x86_64)
