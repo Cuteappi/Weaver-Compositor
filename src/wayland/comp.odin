@@ -646,6 +646,7 @@ comp_shutdown :: proc() {
 comp_dispatch :: proc() {
 	wl.event_loop_dispatch(comp.loop, 0)
 	comp_release_buffers()
+	image_copy_poll() // recorders' dma-bufs the GPU has finished copying into
 	// the answers go out now, not with the next frame's callbacks: a client in a
 	// conversation (a recorder: "which buffer?", "this one", "ready") would otherwise
 	// wait a whole frame for each step

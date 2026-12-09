@@ -24,6 +24,19 @@ Dmabuf_Buffer :: struct {
 	fd:            i32, // plane 0, kept for implicit-sync fences
 	width, height: i32,
 	y_invert:      bool, // rows stored bottom to top (flag from the client)
+	attr:          Dmabuf_Attribs, // as created (our own fds): a recorder's buffer is imported again
+	capture:       Image,          // ... as a copy target, the first time a frame goes into it
+	capture_tried: bool,
+}
+
+// A recorder's dma-buf as an image WC can copy frames into (comp_image_copy.odin), or
+// false if it cannot be one.
+dmabuf_capture_image :: proc(b: ^Dmabuf_Buffer) -> (Image, bool) {
+	if !b.capture_tried {
+		b.capture_tried = true
+		b.capture, _ = image_import_dmabuf_target(b.attr)
+	}
+	return b.capture, b.capture.image != 0
 }
 
 @(private = "file")
@@ -50,6 +63,8 @@ dmabuf_buffer_destroyed :: proc "c" (res: ^wl.Resource) {
 	b := (^Dmabuf_Buffer)(wl.resource_get_user_data(res))
 	texture_release(b.texture) // surfaces still showing it hold their own reference
 	linux.close(linux.Fd(b.fd))
+	for i in 0 ..< b.attr.n_planes do linux.close(linux.Fd(b.attr.planes[i].fd))
+	if b.capture.image != 0 do defer_destroy(b.capture) // a frame being copied into it may still run
 	free(b)
 }
 
@@ -127,6 +142,12 @@ params_create_buffer :: proc(client: ^wl.Client, resource: ^wl.Resource, id: u32
 	}
 	b := new(Dmabuf_Buffer)
 	b^ = {resource = res, texture = tex, fd = i32(fd), width = width, height = height, y_invert = flags & FLAG_Y_INVERT != 0}
+	b.attr = p.attr
+	for i in 0 ..< n {
+		dfd, e := dup_cloexec(linux.Fd(p.attr.planes[i].fd))
+		b.attr.planes[i].fd = i32(dfd) if e == .NONE else -1
+		if e != .NONE do b.attr.n_planes = 0 // (no capture into it, then)
+	}
 	wl.resource_set_implementation(res, &dmabuf_buffer_impl, b, dmabuf_buffer_destroyed)
 	return res, false
 }

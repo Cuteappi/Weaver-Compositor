@@ -252,6 +252,10 @@ dmabuf_init              :: render.dmabuf_init
 dmabuf_find_format       :: render.dmabuf_find_format
 dmabuf_shutdown          :: render.dmabuf_shutdown
 texture_import_dmabuf    :: render.texture_import_dmabuf
+dmabuf_capture_modifiers :: render.dmabuf_capture_modifiers
+image_import_dmabuf_target :: render.image_import_dmabuf_target
+dmabuf_record_capture    :: render.dmabuf_record_capture
+dmabuf_submit_capture    :: render.dmabuf_submit_capture
 dmabuf_texture_changed   :: render.dmabuf_texture_changed
 yuv_source_release       :: render.yuv_source_release
 renderer_done_fence      :: render.renderer_done_fence

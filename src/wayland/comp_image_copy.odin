@@ -4,11 +4,19 @@
 // it, so OBS and browsers sharing a screen or a window come here. The frames come from the
 // same copies as wlr-screencopy's (comp_screencopy.odin: streams).
 //
+// A recorder brings either shared memory (wl_shm) or GPU memory (a dma-buf, which the
+// portal allocates when WC offers formats for it). Shared memory is filled from the
+// stream's readback copy, at once if a fresh frame is there. A dma-buf is filled on the
+// GPU: the next frame WC draws is copied into it in that frame's command buffer, and it is
+// ready the moment the GPU is done (image_copy_poll, checked every millisecond while WC
+// waits): no CPU copy anywhere, the way compositors hand frames to OBS on the GPU.
+//
 // The conversation:
 //
 //   foreign_toplevel_list            -> WC: a handle per window (identifier, title, app_id)
 //   create_source(handle or output) -> a source
-//   create_session(source)           -> WC: buffer_size, shm_format XRGB8888, done
+//   create_session(source)           -> WC: buffer_size, shm_format XRGB8888,
+//                                       dmabuf_device, dmabuf_format XRGB8888 + modifiers, done
 //                                       (again whenever the window changes size)
 //   create_frame, attach_buffer, capture
 //                                    -> WC fills it with the next frame the session has not had
@@ -24,6 +32,7 @@ import "core:fmt"
 import "core:strings"
 import "core:sys/linux"
 import "packages:wl"
+import vk "vendor:vulkan"
 
 // ---------------------------------------------------------------------------- the window list
 
@@ -194,15 +203,18 @@ toplevel_source_manager_impl := wl.Ext_Foreign_Toplevel_Image_Capture_Source_Man
 Session :: struct {
 	resource: ^wl.Resource,
 	stream:   ^Stream, // nil: stopped
-	last_seq: u64,     // the newest frame it was given
+	last_seq: u64,     // the newest frame it was given (shared memory)
+	last_gpu: u64,     // ... (dma-buf: Stream.gpu_seq)
+	dma_until: u64,    // it brings dma-bufs: keep its stream's newest frame on the GPU until then
 	frame:    ^Copy_Frame,
 }
 
 @(private = "file")
 Copy_State :: enum {
-	New,    // waiting for attach_buffer / capture
-	Queued, // capture was asked: fill it with the next frame the session has not had
-	Done,   // ready or failed was sent
+	New,     // waiting for attach_buffer / capture
+	Queued,  // capture was asked: fill it with the next frame the session has not had
+	Copying, // (dma-buf) the GPU is copying a frame into it, in submission `done_at`
+	Done,    // ready or failed was sent
 }
 
 @(private = "file")
@@ -212,7 +224,12 @@ Copy_Frame :: struct {
 	state:       Copy_State,
 	buffer:      ^wl.Resource,
 	buffer_gone: wl.Listener,
+	dma:         bool,     // the buffer is a dma-buf: filled on the GPU
+	done_at:     u64,      // the submission whose completion makes it ready
 }
+
+@(private = "file")
+copying: int // frames in the Copying state (image_copy_poll has work)
 
 @(private = "file")
 sessions: [dynamic]^Session
@@ -261,6 +278,13 @@ session_send_constraints :: proc(s: ^Session) {
 	size := stream_size(s.stream)
 	wl.ext_image_copy_capture_session_v1_send_buffer_size(s.resource, u32(max(size.x, 1)), u32(max(size.y, 1)))
 	wl.ext_image_copy_capture_session_v1_send_shm_format(s.resource, SCREENCOPY_FORMAT)
+	if mods := dmabuf_capture_modifiers(); len(mods) > 0 {
+		dev := makedev(r.render_node[0], r.render_node[1])
+		dev_array := wl.Array{size = size_of(dev), alloc = size_of(dev), data = &dev}
+		wl.ext_image_copy_capture_session_v1_send_dmabuf_device(s.resource, &dev_array)
+		mod_array := wl.Array{size = uint(len(mods) * 8), alloc = uint(len(mods) * 8), data = raw_data(mods)}
+		wl.ext_image_copy_capture_session_v1_send_dmabuf_format(s.resource, DRM_FORMAT_XRGB8888, &mod_array)
+	}
 	wl.ext_image_copy_capture_session_v1_send_done(s.resource)
 }
 
@@ -296,6 +320,7 @@ frame_impl := wl.Ext_Image_Copy_Capture_Frame_V1_Requests {
 		}
 		frame_detach(f)
 		f.buffer = buffer
+		f.dma = dmabuf_buffer_get(buffer) != nil
 		f.buffer_gone.notify = proc "c" (listener: ^wl.Listener, data: rawptr) {
 			f := container_of(listener, Copy_Frame, "buffer_gone")
 			wl.listener_detach(&f.buffer_gone)
@@ -330,17 +355,29 @@ frame_impl := wl.Ext_Image_Copy_Capture_Frame_V1_Requests {
 			frame_fail(f, .Buffer_Constraints)
 			return
 		}
-		stream_touch(s.stream)
-		// a finished frame this session has not had yet: now
+		stream_touch(s.stream, shm = !f.dma)
+		// a frame this session has not had yet, now: from host memory, or for a dma-buf,
+		// copied on the GPU from the one kept there (else the next frame drawn)
+		if f.dma {
+			s.dma_until = time_ns() + 1_000_000_000
+			dma_from_kept(f)
+			return
+		}
 		if slot, ok := stream_fresh(s.stream, s.last_seq); ok do frame_fill(f, slot)
 	},
 }
 
-// A writable XRGB8888 wl_shm buffer of the stream's current size.
+// A writable XRGB8888 wl_shm buffer of the stream's current size, or an XRGB8888 dma-buf
+// of that size with a modifier WC can copy into.
 @(private = "file")
 buffer_fits :: proc(buffer: ^wl.Resource, stream: ^Stream) -> bool {
-	b := wl.shmem_buffer_get(buffer)
 	size := stream_size(stream)
+	if d := dmabuf_buffer_get(buffer); d != nil {
+		if d.width != size.x || d.height != size.y do return false
+		_, ok := dmabuf_capture_image(d)
+		return ok
+	}
+	b := wl.shmem_buffer_get(buffer)
 	return b != nil && wl.shmem_buffer_get_format(b) == SCREENCOPY_FORMAT &&
 		wl.shmem_buffer_get_width(b) == size.x && wl.shmem_buffer_get_height(b) == size.y &&
 		wl.shmem_buffer_get_stride(b) >= size.x * 4 && wl.shmem_buffer_writable(b)
@@ -356,6 +393,7 @@ frame_detach :: proc(f: ^Copy_Frame) {
 frame_destroyed :: proc "c" (resource: ^wl.Resource) {
 	context = base.g_context
 	f := (^Copy_Frame)(wl.resource_get_user_data(resource))
+	if f.state == .Copying do copying -= 1 // (the copy runs on; its buffer outlives it)
 	frame_detach(f)
 	if f.session != nil do f.session.frame = nil
 	free(f)
@@ -363,6 +401,7 @@ frame_destroyed :: proc "c" (resource: ^wl.Resource) {
 
 @(private = "file")
 frame_fail :: proc(f: ^Copy_Frame, reason: wl.Ext_Image_Copy_Capture_Frame_V1_Failure_Reason) {
+	if f.state == .Copying do copying -= 1
 	f.state = .Done
 	frame_detach(f)
 	wl.ext_image_copy_capture_frame_v1_send_failed(f.resource, u32(reason))
@@ -381,6 +420,13 @@ frame_fill :: proc(f: ^Copy_Frame, slot: int) {
 		return
 	}
 	s.last_seq = s.stream.latest_seq
+	frame_ready(f, size)
+}
+
+// Tells the client its buffer holds the frame.
+@(private = "file")
+frame_ready :: proc(f: ^Copy_Frame, size: [2]i32) {
+	if f.state == .Copying do copying -= 1
 	f.state = .Done
 	frame_detach(f)
 	ts, _ := linux.clock_gettime(.MONOTONIC)
@@ -471,17 +517,82 @@ image_copy_shutdown :: proc() {
 
 // ---------------------------------------------------------------------------- from the streams
 
-// Does a frame of `s` wait to be filled?
-image_copy_waiting :: proc(stream: ^Stream) -> bool {
-	for s in sessions do if s.stream == stream && s.frame != nil && s.frame.state == .Queued do return true
+// Does a frame of `s` wait to be filled: one in shared memory (`dma` false), or one in a
+// dma-buf (true)?
+image_copy_waiting :: proc(stream: ^Stream, dma: bool) -> bool {
+	for s in sessions do if s.stream == stream && s.frame != nil && s.frame.state == .Queued && s.frame.dma == dma do return true
 	return false
 }
 
-// Slot `slot` holds a new frame of `stream`: the sessions waiting for one get it.
+// Slot `slot` holds a new frame of `stream`: the sessions waiting for one in shared memory
+// get it.
 image_copy_finished :: proc(stream: ^Stream, slot: int) {
 	for s in sessions {
-		if s.stream != stream || s.frame == nil || s.frame.state != .Queued || s.last_seq >= stream.latest_seq do continue
+		if s.stream != stream || s.frame == nil || s.frame.state != .Queued || s.frame.dma || s.last_seq >= stream.latest_seq do continue
 		frame_fill(s.frame, slot)
+	}
+}
+
+// A dma-buf frame asking: if the stream's newest frame kept on the GPU is recent and new to
+// this session, it is copied into the buffer now, in a submission of its own.
+@(private = "file")
+dma_from_kept :: proc(f: ^Copy_Frame) {
+	s := f.session
+	st := s.stream
+	if st.gpu_last.image == 0 || st.gpu_seq <= s.last_gpu || time_ns() - st.gpu_ns > 50_000_000 do return
+	d := dmabuf_buffer_get(f.buffer)
+	if d == nil || u32(d.width) != st.gpu_last.width || u32(d.height) != st.gpu_last.height do return
+	img, ok := dmabuf_capture_image(d)
+	if !ok do return
+	done_at, sent := dmabuf_submit_capture(st.gpu_last.image, img.image, {st.gpu_last.width, st.gpu_last.height})
+	if !sent do return
+	s.last_gpu = st.gpu_seq
+	f.state, f.done_at = .Copying, done_at
+	copying += 1
+}
+
+// Does a session on `stream` bring dma-bufs (lately)? Its newest frame is then kept on the
+// GPU.
+image_copy_dma_active :: proc(stream: ^Stream) -> bool {
+	now := time_ns()
+	for s in sessions do if s.stream == stream && now < s.dma_until do return true
+	return false
+}
+
+// Records, in this frame's command buffer, copies of `src` (`stream`'s picture, `size`
+// pixels, in TRANSFER_SRC_OPTIMAL) into every dma-buf waiting for a frame of it. Each is
+// ready once this frame's submission is done (image_copy_poll).
+image_copy_record_dma :: proc(cmd: vk.CommandBuffer, stream: ^Stream, src: vk.Image, size: [2]u32) {
+	_, submitted := renderer_progress()
+	for s in sessions {
+		f := s.frame
+		if s.stream != stream || f == nil || f.state != .Queued || !f.dma do continue
+		d := dmabuf_buffer_get(f.buffer) if f.buffer != nil else nil
+		img: Image
+		ok := false
+		if d != nil do img, ok = dmabuf_capture_image(d)
+		if !ok || d.width != i32(size.x) || d.height != i32(size.y) {
+			// the window was resized since it asked: the next frame fits, unless the buffer does not
+			if f.buffer == nil || !buffer_fits(f.buffer, stream) do frame_fail(f, .Buffer_Constraints)
+			continue
+		}
+		dmabuf_record_capture(cmd, src, img.image, size)
+		f.state, f.done_at = .Copying, submitted + 1 // (this frame is submitted next)
+		s.last_gpu = stream.gpu_seq + 1 // (keep_on_gpu keeps this same frame, after this)
+		copying += 1
+	}
+}
+
+// Sends ready for the dma-bufs whose copy the GPU has finished. Cheap: called whenever WC
+// handles clients (also every millisecond while it waits for the GPU).
+image_copy_poll :: proc() {
+	if copying <= 0 do return
+	done, _ := renderer_progress()
+	for s in sessions {
+		f := s.frame
+		if f == nil || f.state != .Copying || f.done_at > done do continue
+		size := stream_size(s.stream) if s.stream != nil else {}
+		frame_ready(f, size)
 	}
 }
 

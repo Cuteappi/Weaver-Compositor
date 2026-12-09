@@ -138,6 +138,7 @@ Dmabuf_State :: struct {
 	export_sem:   vk.Semaphore, // signalled by every submit, exported as a sync_file
 	last_done_fd: i32,          // sync_file of the latest submit, -1 if none
 	live:         int,          // imported textures alive (fences are exported only then)
+	capture_mods: [dynamic]u64, // XRGB8888 modifiers a recorder's buffer may have: WC copies frames into it
 }
 
 dmabuf: Dmabuf_State = {last_done_fd = -1}
@@ -218,13 +219,14 @@ dmabuf_init :: proc() {
 	} else {
 		log.warn("GPU cannot export sync_file fences: no explicit sync for GPU clients")
 	}
+	capture_modifiers_init()
 	fourccs := make(map[u32]bool, context.temp_allocator)
 	for f in dmabuf.formats do fourccs[f.fourcc] = true
 	log.infof("dma-buf: %d formats, %d format/modifier pairs (YUV video: %v), sync_file fences: %v", len(fourccs), len(dmabuf.formats), dmabuf.ycbcr, dmabuf.sync_fd)
 }
 
 @(private = "file")
-dmabuf_importable :: proc(format: vk.Format, modifier: u64, disjoint: bool) -> (max_size: [2]u32, ok: bool) {
+dmabuf_importable :: proc(format: vk.Format, modifier: u64, disjoint: bool, usage: vk.ImageUsageFlags = {.SAMPLED}) -> (max_size: [2]u32, ok: bool) {
 	mod_info := vk.PhysicalDeviceImageDrmFormatModifierInfoEXT {
 		sType             = .PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT,
 		drmFormatModifier = modifier,
@@ -241,7 +243,7 @@ dmabuf_importable :: proc(format: vk.Format, modifier: u64, disjoint: bool) -> (
 		format = format,
 		type   = .D2,
 		tiling = .DRM_FORMAT_MODIFIER_EXT,
-		usage  = {.SAMPLED},
+		usage  = usage,
 		flags  = {.DISJOINT} if disjoint else {},
 	}
 	ext_props := vk.ExternalImageFormatProperties{sType = .EXTERNAL_IMAGE_FORMAT_PROPERTIES}
@@ -268,6 +270,10 @@ dmabuf_shutdown :: proc() {
 		vk.DestroySamplerYcbcrConversion(r.device, c.conv, nil)
 	}
 	delete(dmabuf.conversions)
+	delete(dmabuf.capture_mods)
+	if capture_pool != 0 do vk.DestroyCommandPool(r.device, capture_pool, nil)
+	delete(capture_cmds)
+	capture_pool, capture_cmds = 0, nil
 	delete(dmabuf.dirty_yuv)
 	if dmabuf.export_sem != 0 do vk.DestroySemaphore(r.device, dmabuf.export_sem, nil)
 	if dmabuf.last_done_fd >= 0 do linux.close(linux.Fd(dmabuf.last_done_fd))
@@ -754,4 +760,159 @@ dmabuf_record_release :: proc(cmd: vk.CommandBuffer, used: []^Texture) {
 renderer_progress :: proc() -> (completed, submitted: u64) {
 	vk.GetSemaphoreCounterValue(r.device, r.timeline, &completed)
 	return completed, r.submitted
+}
+
+// ---------------------------------------------------------------------------- capture into dma-bufs
+// A recorder (the screen-cast portal) can bring buffers in GPU memory for the frames it
+// wants (wayland/comp_image_copy.odin). WC copies each frame into one on the GPU, and it
+// goes on to the recorder (PipeWire, OBS, its encoder) without ever touching the CPU. The
+// buffers are XRGB8888 with one of the modifiers below: those WC can both copy into and,
+// since the buffer is an ordinary wl_buffer too, import for sampling.
+
+@(private = "file")
+capture_modifiers_init :: proc() {
+	list := vk.DrmFormatModifierPropertiesListEXT{sType = .DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT}
+	props := vk.FormatProperties2{sType = .FORMAT_PROPERTIES_2, pNext = &list}
+	vk.GetPhysicalDeviceFormatProperties2(r.phys, .B8G8R8A8_SRGB, &props)
+	mods := make([]vk.DrmFormatModifierPropertiesEXT, list.drmFormatModifierCount, context.temp_allocator)
+	list.pDrmFormatModifierProperties = raw_data(mods)
+	vk.GetPhysicalDeviceFormatProperties2(r.phys, .B8G8R8A8_SRGB, &props)
+	for m in mods {
+		if .TRANSFER_DST not_in m.drmFormatModifierTilingFeatures || m.drmFormatModifierPlaneCount != 1 do continue
+		if dmabuf_find_format(DRM_FORMAT_XRGB8888, m.drmFormatModifier) == nil do continue
+		if _, ok := dmabuf_importable(.B8G8R8A8_SRGB, m.drmFormatModifier, false, {.TRANSFER_DST}); !ok do continue
+		append(&dmabuf.capture_mods, m.drmFormatModifier)
+	}
+	log.infof("dma-buf capture: %d XRGB8888 modifiers recorders can use", len(dmabuf.capture_mods))
+}
+
+// The modifiers a recorder's dma-buf may have (none: recorders get shared memory only).
+dmabuf_capture_modifiers :: proc() -> []u64 {
+	return dmabuf.capture_mods[:]
+}
+
+// Imports a recorder's XRGB8888 dma-buf as an image to copy frames into. The fds stay the
+// caller's.
+image_import_dmabuf_target :: proc(a: Dmabuf_Attribs) -> (img: Image, ok: bool) {
+	if a.format != DRM_FORMAT_XRGB8888 || a.n_planes != 1 do return
+	found := false
+	for m in dmabuf.capture_mods do if m == a.modifier do found = true
+	if !found do return
+	layout := vk.SubresourceLayout{offset = vk.DeviceSize(a.planes[0].offset), rowPitch = vk.DeviceSize(a.planes[0].stride)}
+	mod_info := vk.ImageDrmFormatModifierExplicitCreateInfoEXT {
+		sType                       = .IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT,
+		drmFormatModifier           = a.modifier,
+		drmFormatModifierPlaneCount = 1,
+		pPlaneLayouts               = &layout,
+	}
+	ext_info := vk.ExternalMemoryImageCreateInfo{sType = .EXTERNAL_MEMORY_IMAGE_CREATE_INFO, pNext = &mod_info, handleTypes = {.DMA_BUF_EXT}}
+	img.width, img.height, img.format = u32(a.width), u32(a.height), .B8G8R8A8_SRGB
+	if vk.CreateImage(r.device, &vk.ImageCreateInfo {
+		sType         = .IMAGE_CREATE_INFO,
+		pNext         = &ext_info,
+		imageType     = .D2,
+		format        = .B8G8R8A8_SRGB,
+		extent        = {u32(a.width), u32(a.height), 1},
+		mipLevels     = 1,
+		arrayLayers   = 1,
+		samples       = {._1},
+		tiling        = .DRM_FORMAT_MODIFIER_EXT,
+		usage         = {.TRANSFER_DST},
+		sharingMode   = .EXCLUSIVE,
+		initialLayout = .UNDEFINED,
+	}, nil, &img.image) != .SUCCESS {
+		return {}, false
+	}
+	planes := a.planes
+	if !bind_client_memory(&img, planes[:1], false) {
+		image_destroy(img)
+		return {}, false
+	}
+	return img, true
+}
+
+// Records a copy of `src` (in TRANSFER_SRC_OPTIMAL) into a recorder's dma-buf image `dst`,
+// `size` pixels from the top left. The image comes from the recorder's side (the foreign
+// queue family) and goes back to it; its old contents are not needed (UNDEFINED).
+dmabuf_record_capture :: proc(cmd: vk.CommandBuffer, src, dst: vk.Image, size: [2]u32) {
+	sub := vk.ImageSubresourceRange{aspectMask = {.COLOR}, levelCount = 1, layerCount = 1}
+	acquire := vk.ImageMemoryBarrier2 {
+		sType = .IMAGE_MEMORY_BARRIER_2,
+		srcStageMask = {.TOP_OF_PIPE}, dstStageMask = {.COPY}, dstAccessMask = {.TRANSFER_WRITE},
+		oldLayout = .UNDEFINED, newLayout = .TRANSFER_DST_OPTIMAL,
+		srcQueueFamilyIndex = QUEUE_FAMILY_FOREIGN, dstQueueFamilyIndex = r.queue_family,
+		image = dst, subresourceRange = sub,
+	}
+	vk.CmdPipelineBarrier2(cmd, &vk.DependencyInfo{sType = .DEPENDENCY_INFO, imageMemoryBarrierCount = 1, pImageMemoryBarriers = &acquire})
+	layers := vk.ImageSubresourceLayers{aspectMask = {.COLOR}, layerCount = 1}
+	region := vk.ImageCopy{srcSubresource = layers, dstSubresource = layers, extent = {size.x, size.y, 1}}
+	vk.CmdCopyImage(cmd, src, .TRANSFER_SRC_OPTIMAL, dst, .TRANSFER_DST_OPTIMAL, 1, &region)
+	release := vk.ImageMemoryBarrier2 {
+		sType = .IMAGE_MEMORY_BARRIER_2,
+		srcStageMask = {.COPY}, srcAccessMask = {.TRANSFER_WRITE}, dstStageMask = {.BOTTOM_OF_PIPE},
+		oldLayout = .TRANSFER_DST_OPTIMAL, newLayout = .GENERAL,
+		srcQueueFamilyIndex = r.queue_family, dstQueueFamilyIndex = QUEUE_FAMILY_FOREIGN,
+		image = dst, subresourceRange = sub,
+	}
+	vk.CmdPipelineBarrier2(cmd, &vk.DependencyInfo{sType = .DEPENDENCY_INFO, imageMemoryBarrierCount = 1, pImageMemoryBarriers = &release})
+}
+
+// A copy into a recorder's dma-buf made at once, between frames, from a picture WC keeps
+// on the GPU (the newest frame): a submission of its own, so a recorder asking for a
+// frame is not kept waiting for the next one to be drawn.
+@(private = "file")
+Capture_Submit :: struct {
+	cmd:     vk.CommandBuffer,
+	done_at: u64,
+}
+
+@(private = "file")
+capture_pool: vk.CommandPool
+
+@(private = "file")
+capture_cmds: [dynamic]Capture_Submit
+
+// Copies `src` (in TRANSFER_SRC_OPTIMAL, written by earlier submissions) into `dst` now.
+// Returns the GPU timeline value at which the copy is done. Only between frames, never
+// while one is being recorded.
+dmabuf_submit_capture :: proc(src, dst: vk.Image, size: [2]u32) -> (done_at: u64, ok: bool) {
+	if capture_pool == 0 {
+		info := vk.CommandPoolCreateInfo{sType = .COMMAND_POOL_CREATE_INFO, flags = {.RESET_COMMAND_BUFFER}, queueFamilyIndex = r.queue_family}
+		if vk.CreateCommandPool(r.device, &info, nil, &capture_pool) != .SUCCESS do return
+	}
+	completed, _ := renderer_progress()
+	c: ^Capture_Submit
+	for &x in capture_cmds do if x.done_at <= completed { c = &x; break }
+	if c == nil {
+		cmd: vk.CommandBuffer
+		info := vk.CommandBufferAllocateInfo{sType = .COMMAND_BUFFER_ALLOCATE_INFO, commandPool = capture_pool, level = .PRIMARY, commandBufferCount = 1}
+		if vk.AllocateCommandBuffers(r.device, &info, &cmd) != .SUCCESS do return
+		append(&capture_cmds, Capture_Submit{cmd = cmd})
+		c = &capture_cmds[len(capture_cmds) - 1]
+	}
+	vk.ResetCommandBuffer(c.cmd, {})
+	vk.BeginCommandBuffer(c.cmd, &vk.CommandBufferBeginInfo{sType = .COMMAND_BUFFER_BEGIN_INFO, flags = {.ONE_TIME_SUBMIT}})
+	// the frame that wrote `src` was submitted earlier on this queue: wait for its writes
+	vk.CmdPipelineBarrier2(c.cmd, &vk.DependencyInfo {
+		sType = .DEPENDENCY_INFO, memoryBarrierCount = 1,
+		pMemoryBarriers = &vk.MemoryBarrier2 {
+			sType = .MEMORY_BARRIER_2, srcStageMask = {.ALL_COMMANDS}, srcAccessMask = {.MEMORY_WRITE},
+			dstStageMask = {.COPY}, dstAccessMask = {.TRANSFER_READ},
+		},
+	})
+	dmabuf_record_capture(c.cmd, src, dst, size)
+	vk.EndCommandBuffer(c.cmd)
+	r.submitted += 1
+	c.done_at = r.submitted
+	cmd_info := vk.CommandBufferSubmitInfo{sType = .COMMAND_BUFFER_SUBMIT_INFO, commandBuffer = c.cmd}
+	signal := vk.SemaphoreSubmitInfo{sType = .SEMAPHORE_SUBMIT_INFO, semaphore = r.timeline, value = r.submitted, stageMask = {.ALL_COMMANDS}}
+	submit := vk.SubmitInfo2 {
+		sType = .SUBMIT_INFO_2, commandBufferInfoCount = 1, pCommandBufferInfos = &cmd_info,
+		signalSemaphoreInfoCount = 1, pSignalSemaphoreInfos = &signal,
+	}
+	if vk.QueueSubmit2(r.queue, 1, &submit, 0) != .SUCCESS {
+		log.warn("capture: submitting a copy failed")
+		return
+	}
+	return c.done_at, true
 }

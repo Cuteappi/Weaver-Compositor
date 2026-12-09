@@ -63,13 +63,17 @@ Stream :: struct {
 	texture:      Texture_Handle,   // a window's picture, drawn for the capture
 	size:         [2]u32,           // the picture's size (a window's; the output's is the swap extent)
 	readback:     [MAX_FRAMES]Readback,
-	active_until: u64,              // copy every frame out until then (a second after the last request)
+	active_until: u64,              // draw it every frame until then (a second after the last request)
+	shm_until:    u64,              // ... and copy it out to host memory (a shared-memory recorder)
 	seq:          u64,              // frames copied out so far
 	slot_seq:     [MAX_FRAMES]u64,  // which frame each slot's readback holds (when finished)
 	latest:       int,              // the slot holding the newest finished frame (-1: none)
 	latest_seq:   u64,
 	latest_ns:    u64,              // when it finished: only a fresh one is handed out at once
 	users:        int,              // capture sessions on it (window streams)
+	gpu_last:     Image,            // the newest frame, kept on the GPU for dma-buf recorders
+	gpu_seq:      u64,              // ... which frame that is (counts up)
+	gpu_ns:       u64,              // ... when it was drawn
 	gone_after:   u64,              // unused: freed once the GPU passes this submission
 }
 
@@ -109,13 +113,17 @@ stream_release :: proc(s: ^Stream) {
 	for x, i in window_streams do if x == s { ordered_remove(&window_streams, i); break }
 	texture_release(s.texture)
 	s.texture = {}
+	if s.gpu_last.image != 0 do defer_destroy(s.gpu_last)
+	s.gpu_last = {}
 	s.gone_after = r.submitted
 	append(&dying, s)
 }
 
-// A recorder is at work on `s`: keep copying its frames out for another second.
-stream_touch :: proc(s: ^Stream) {
+// A recorder is at work on `s`: keep drawing it for another second, and (`shm`: it takes
+// shared memory) copying its frames out to host memory.
+stream_touch :: proc(s: ^Stream, shm := true) {
 	s.active_until = time_ns() + 1_000_000_000
+	if shm do s.shm_until = s.active_until
 }
 
 // The newest finished frame of `s`, if it is recent and newer than `last_seq` (the newest a
@@ -153,11 +161,17 @@ stream_copy :: proc(s: ^Stream, slot: int, buffer: ^wl.Resource, region: [4]i32)
 // Is a recorder at work on `s`? (It asked within the last second, or a copy waits.)
 @(private = "file")
 stream_wanted :: proc(s: ^Stream) -> bool {
-	if time_ns() < s.active_until do return true
+	return time_ns() < s.active_until || stream_shm_wanted(s) || image_copy_waiting(s, dma = true)
+}
+
+// ... one that takes shared memory, so frames are copied out to host memory?
+@(private = "file")
+stream_shm_wanted :: proc(s: ^Stream) -> bool {
+	if time_ns() < s.shm_until do return true
 	if s == &output_stream {
 		for f in frames do if f.state == .Queued do return true
 	}
-	return image_copy_waiting(s)
+	return image_copy_waiting(s, dma = false)
 }
 
 // A window a recorder captures, to be drawn alone this frame (window_draw.odin).
@@ -396,11 +410,13 @@ screencopy_shutdown :: proc() {
 	image_copy_shutdown()
 	vk.DeviceWaitIdle(r.device)
 	for &rb in output_stream.readback do readback_free(&rb)
+	image_destroy(output_stream.gpu_last)
 	output_stream = {latest = -1}
 	for s in window_streams do append(&dying, s)
 	clear(&window_streams)
 	for s in dying {
 		texture_release(s.texture)
+		image_destroy(s.gpu_last)
 		for &rb in s.readback do readback_free(&rb)
 		free(s)
 	}
@@ -423,28 +439,44 @@ screencopy_wanted :: proc() -> bool {
 // image in TRANSFER_SRC_OPTIMAL and returns true if it copied it (the caller then hands it
 // to the display from that layout).
 screencopy_record :: proc(cmd: vk.CommandBuffer, image: vk.Image, from: vk.ImageLayout, src_stage: vk.PipelineStageFlags2, src_access: vk.AccessFlags2) -> bool {
-	any := false
+	any := false // copied to host memory: the host needs to see it
 	output := false
-	if stream_wanted(&output_stream) {
-		w, h := r.swap_extent.width, r.swap_extent.height
-		if record_copy(cmd, &output_stream, image, {w, h}) {
-			transition(cmd, image, from, .TRANSFER_SRC_OPTIMAL, src_stage, src_access, {.COPY}, {.TRANSFER_READ})
-			copy_image(cmd, &output_stream, image, {w, h})
-			output, any = true, true
+	shm, dma := stream_shm_wanted(&output_stream), image_copy_waiting(&output_stream, dma = true)
+	if shm || dma {
+		size := [2]u32{r.swap_extent.width, r.swap_extent.height}
+		transition(cmd, image, from, .TRANSFER_SRC_OPTIMAL, src_stage, src_access, {.COPY}, {.TRANSFER_READ})
+		output = true
+		if shm && record_copy(cmd, &output_stream, image, size) {
+			copy_image(cmd, &output_stream, image, size)
+			any = true
 		}
+		if dma do image_copy_record_dma(cmd, &output_stream, image, size)
+	}
+	if image_copy_dma_active(&output_stream) {
+		if !output {
+			transition(cmd, image, from, .TRANSFER_SRC_OPTIMAL, src_stage, src_access, {.COPY}, {.TRANSFER_READ})
+			output = true
+		}
+		keep_on_gpu(cmd, &output_stream, image, {r.swap_extent.width, r.swap_extent.height})
 	}
 	for s in window_streams {
 		tex := texture_get(s.texture)
 		if tex == nil || !stream_wanted(s) || !window_is_mapped(s.window) do continue
 		size := [2]u32{tex.image.width, tex.image.height}
-		if !record_copy(cmd, s, tex.image.image, size) do continue
+		w_shm, w_dma := stream_shm_wanted(s), image_copy_waiting(s, dma = true)
+		keep := image_copy_dma_active(s)
+		if !w_shm && !w_dma && !keep do continue
 		// drawn this frame by the screen pass, which left it ready for sampling
 		transition(cmd, tex.image.image, .SHADER_READ_ONLY_OPTIMAL, .TRANSFER_SRC_OPTIMAL,
 			{.COLOR_ATTACHMENT_OUTPUT, .FRAGMENT_SHADER}, {.COLOR_ATTACHMENT_WRITE}, {.COPY}, {.TRANSFER_READ})
-		copy_image(cmd, s, tex.image.image, size)
+		if w_shm && record_copy(cmd, s, tex.image.image, size) {
+			copy_image(cmd, s, tex.image.image, size)
+			any = true
+		}
+		if w_dma do image_copy_record_dma(cmd, s, tex.image.image, size)
+		if keep do keep_on_gpu(cmd, s, tex.image.image, size)
 		transition(cmd, tex.image.image, .TRANSFER_SRC_OPTIMAL, .SHADER_READ_ONLY_OPTIMAL,
 			{.COPY}, {}, {.FRAGMENT_SHADER}, {.SHADER_SAMPLED_READ})
-		any = true
 	}
 	if any {
 		vk.CmdPipelineBarrier2(cmd, &vk.DependencyInfo {
@@ -456,6 +488,30 @@ screencopy_record :: proc(cmd: vk.CommandBuffer, image: vk.Image, from: vk.Image
 		})
 	}
 	return output
+}
+
+// Keeps a GPU copy of this frame of `s` (`src`, in TRANSFER_SRC_OPTIMAL), the picture a
+// dma-buf recorder gets at once when it asks (comp_image_copy.odin).
+@(private = "file")
+keep_on_gpu :: proc(cmd: vk.CommandBuffer, s: ^Stream, src: vk.Image, size: [2]u32) {
+	if s.gpu_last.image != 0 && (s.gpu_last.width != size.x || s.gpu_last.height != size.y) {
+		defer_destroy(s.gpu_last)
+		s.gpu_last = {}
+	}
+	fresh := s.gpu_last.image == 0
+	if fresh {
+		img, ok := image_try_create(size.x, size.y, COLOR_FORMAT, {.TRANSFER_SRC, .TRANSFER_DST}, {.COLOR})
+		if !ok do return
+		s.gpu_last = img
+	}
+	transition(cmd, s.gpu_last.image, .UNDEFINED if fresh else .TRANSFER_SRC_OPTIMAL, .TRANSFER_DST_OPTIMAL,
+		{.COPY}, {.TRANSFER_READ}, {.COPY}, {.TRANSFER_WRITE})
+	layers := vk.ImageSubresourceLayers{aspectMask = {.COLOR}, layerCount = 1}
+	region := vk.ImageCopy{srcSubresource = layers, dstSubresource = layers, extent = {size.x, size.y, 1}}
+	vk.CmdCopyImage(cmd, src, .TRANSFER_SRC_OPTIMAL, s.gpu_last.image, .TRANSFER_DST_OPTIMAL, 1, &region)
+	transition(cmd, s.gpu_last.image, .TRANSFER_DST_OPTIMAL, .TRANSFER_SRC_OPTIMAL, {.COPY}, {.TRANSFER_WRITE}, {.COPY}, {.TRANSFER_READ})
+	s.gpu_seq += 1
+	s.gpu_ns = time_ns()
 }
 
 // Readies this slot's readback of `s` for a `size` picture; false if there is no memory.
@@ -490,6 +546,7 @@ screencopy_finish :: proc(slot: int) {
 		image_copy_finished(&output_stream, slot)
 	}
 	for s in window_streams do if stream_finish(s, slot) do image_copy_finished(s, slot)
+	image_copy_poll() // dma-bufs this slot's frame copied into
 	// unused window streams the GPU is done with
 	if len(dying) > 0 {
 		done: u64
