@@ -164,7 +164,7 @@ draw_list :: proc(cmd: vk.CommandBuffer, draws: []Draw, pass: Pass) {
 		}
 		want: vk.Pipeline
 		switch pass {
-		case .Overlay:    want = r.overlay_pipeline
+		case .Overlay:    want = r.overlay_sum_pipeline if d.blend == .Sum else r.overlay_pipeline
 		case .Scene:
 			if r.no_msaa {
 				want = r.scene_1x[1] if d.blend == .Additive else r.scene_1x[2] if d.blend == .Screen else r.scene_1x[0]

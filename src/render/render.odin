@@ -106,6 +106,7 @@ Renderer :: struct {
 	refl_pipeline:     vk.Pipeline, // reflection pass: a third of the resolution, no MSAA
 	refl_additive_pipeline: vk.Pipeline,
 	overlay_pipeline: vk.Pipeline,
+	overlay_sum_pipeline: vk.Pipeline, // the overlay pass's Blend.Sum
 	bloom_down_pipeline: vk.Pipeline,
 	bloom_up_pipeline:   vk.Pipeline,
 	post_pipeline:    vk.Pipeline,

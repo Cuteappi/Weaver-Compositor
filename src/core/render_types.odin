@@ -59,6 +59,9 @@ Blend :: enum u8 {
 	// they are, without tonemapping, grading or grain, so a docked desktop reaches the
 	// output exactly as the windows drew it.
 	Screen,
+	// Colour and alpha both summed: two pictures weighted t and 1 - t add up to their exact
+	// mix (a resizing window's cross-fade, window_draw.odin). Overlay pass only.
+	Sum,
 }
 
 Sampler_Kind :: enum u32 {

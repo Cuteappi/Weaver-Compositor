@@ -221,7 +221,7 @@ main :: proc() {
 		// on change: input, a client commit, or the clock's next second.
 		now := time_ns()
 		quiet := now - max(input.last_activity, comp.last_commit_ns) > 1_000_000_000
-		if quiet && camera_settled() && !tiling_dragging() && len(typed) == 0 && comp.drag == nil && !physics_active() && !gun_animating() && !screencopy_wanted() && now - last < idle_interval {
+		if quiet && camera_settled() && !tiling_dragging() && len(typed) == 0 && comp.drag == nil && !physics_active() && !gun_animating() && !screencopy_wanted() && !tiles_moving && now - last < idle_interval {
 			wait_for_events(wl_fd, 4)
 			free_all(context.temp_allocator)
 			continue

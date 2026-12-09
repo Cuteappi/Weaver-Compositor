@@ -58,7 +58,7 @@ Pipeline_Desc :: struct {
 	color_format:  vk.Format,
 	samples:       vk.SampleCountFlag,
 	depth:         bool,
-	blend:         enum {None, Premultiplied, Additive, Screen},
+	blend:         enum {None, Premultiplied, Additive, Screen, Sum},
 	layout:        vk.PipelineLayout,
 	depth_only:    bool, // no fragment shader, no colour writes (the depth pre-pass)
 }
@@ -109,10 +109,10 @@ pipeline_create :: proc(d: Pipeline_Desc) -> vk.Pipeline {
 	blend_attachment := vk.PipelineColorBlendAttachmentState {
 		blendEnable         = d.blend != .None,
 		srcColorBlendFactor = .ONE,
-		dstColorBlendFactor = .ONE if d.blend == .Additive else .ONE_MINUS_SRC_ALPHA,
+		dstColorBlendFactor = .ONE if d.blend == .Additive || d.blend == .Sum else .ONE_MINUS_SRC_ALPHA,
 		colorBlendOp        = .ADD,
 		srcAlphaBlendFactor = .ZERO if d.blend == .Screen else .ONE,
-		dstAlphaBlendFactor = .ONE_MINUS_SRC_ALPHA,
+		dstAlphaBlendFactor = .ONE if d.blend == .Sum else .ONE_MINUS_SRC_ALPHA,
 		alphaBlendOp        = .ADD,
 		colorWriteMask      = {} if d.depth_only else {.R, .G, .B, .A},
 	}
@@ -312,6 +312,10 @@ pipelines_init :: proc() {
 		vert = MESH_VERT, frag = MESH_FRAG, mesh_vertices = true, color_format = COLOR_FORMAT,
 		samples = ._1, blend = .Premultiplied, layout = r.pipeline_layout,
 	})
+	r.overlay_sum_pipeline = pipeline_create({
+		vert = MESH_VERT, frag = MESH_FRAG, mesh_vertices = true, color_format = COLOR_FORMAT,
+		samples = ._1, blend = .Sum, layout = r.pipeline_layout,
+	})
 	r.bloom_down_pipeline = pipeline_create({
 		vert = FULLSCREEN_VERT, frag = BLOOM_FRAG, color_format = HDR_FORMAT, samples = ._1, layout = r.pipeline_layout,
 	})
@@ -330,7 +334,7 @@ pipelines_init :: proc() {
 }
 
 pipelines_shutdown :: proc() {
-	for p in ([]vk.Pipeline{r.scene_1x[0], r.scene_1x[1], r.scene_1x[2], r.depth_pipeline, r.mesh_pipeline, r.additive_pipeline, r.refl_pipeline, r.refl_additive_pipeline, r.overlay_pipeline, r.bloom_down_pipeline, r.bloom_up_pipeline, r.post_pipeline, r.resolve_pipeline, r.fxaa_pipeline, r.screen_pipeline}) {
+	for p in ([]vk.Pipeline{r.scene_1x[0], r.scene_1x[1], r.scene_1x[2], r.depth_pipeline, r.mesh_pipeline, r.additive_pipeline, r.refl_pipeline, r.refl_additive_pipeline, r.overlay_pipeline, r.overlay_sum_pipeline, r.bloom_down_pipeline, r.bloom_up_pipeline, r.post_pipeline, r.resolve_pipeline, r.fxaa_pipeline, r.screen_pipeline}) {
 		vk.DestroyPipeline(r.device, p, nil)
 	}
 	vk.DestroyPipelineLayout(r.device, r.pipeline_layout, nil)

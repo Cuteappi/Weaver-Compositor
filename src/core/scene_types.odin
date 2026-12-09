@@ -44,7 +44,13 @@ LAYOUT_NAMES := [Layout_Kind]string{.Dwindle = "dwindle", .Master = "master", .F
 Tile :: struct {
 	window:     Window,
 	rect:       [4]f32, // target rect in output pixels (x, y, w, h)
-	anim:       [4]f32, // where it is drawn (slides towards rect)
+	anim:       [4]f32, // where it is drawn (springs towards rect: position and size)
+	vel:        [4]f32, // ... and how fast that is moving (px/s)
+	configure_ns: u64,  // when its size was last sent: its picture is stretched to `anim` until the client catches up
+	snap:       Texture_Handle, // resizing: its picture from before, cross-faded into the new one (window_draw.odin)
+	snap_from:  [4]f32,         // ... the rect it had then
+	snap_want:  bool,           // take that picture this frame
+	mix:        Texture_Handle, // ... and the cross-fade of the two, drawn each frame of it
 	configured: [2]i32, // last size sent to the client
 	fresh:      bool,   // just added: snap instead of sliding
 	appear:     f32,    // 0..1 through the open animation

@@ -271,8 +271,35 @@ layout_tiles :: proc(s: ^Screen, area: [4]f32, gap: f32) {
 	}
 }
 
+// A tile moving or resizing (keeps the main loop at full rate until it settles).
+tiles_moving: bool
+
+// Tiles move and resize on a spring: fast at first, then easing in with a hint of
+// overshoot, so a window making room or filling a gap feels like it has a little weight.
+// (A critically damped spring would just ease; ζ < 1 lets it settle with a soft bounce.)
+TILE_SPRING_HZ   :: 2.6  // natural frequency
+TILE_SPRING_ZETA :: 0.78 // damping ratio
+
+spring_rect :: proc(x, v: ^[4]f32, target: [4]f32, dt: f32) {
+	w := f32(2 * math.PI * TILE_SPRING_HZ)
+	steps := max(int(math.ceil(dt / 0.004)), 1) // small steps: stable at any frame rate
+	h := dt / f32(steps)
+	for _ in 0 ..< steps {
+		for k in 0 ..< 4 {
+			a := w * w * (target[k] - x[k]) - 2 * TILE_SPRING_ZETA * w * v[k]
+			v[k] += a * h
+			x[k] += v[k] * h
+		}
+	}
+	// at rest: land exactly (whole pixels, nearest sampling)
+	near := true
+	for k in 0 ..< 4 do if abs(target[k] - x[k]) > 0.3 || abs(v[k]) > 8 do near = false
+	if near do x^, v^ = target, {}
+}
+
 // Lays out every workspace, tells clients their new sizes, and slides tiles into place.
 tiling_update :: proc(dt: f32) {
+	tiles_moving = false
 	for &ws in scene.workspaces {
 		s := &ws.screen
 		layout_tiles(s, workspace_area(s), tile_gap(s))
@@ -282,9 +309,13 @@ tiling_update :: proc(dt: f32) {
 			state := [2]bool{t.fullscreen, tile_floats(s, &t)}
 			if (size != t.configured || state != t.sent_state) && window_alive(t.window) {
 				window_set_state(t.window, state[0], state[1])
+				// a new size for a window on screen: keep its picture as it is now, to
+				// cross-fade from while it resizes (window_draw.odin)
+				if t.configured != {} && size != t.configured && t.appear >= 1 && window_is_mapped(t.window) && !state[1] do t.snap_want = true
 				window_configure(t.window, size)
 				t.configured = size
 				t.sent_state = state
+				t.configure_ns = time_ns()
 			}
 			if t.enter != {} {
 				// arriving from another workspace: wait off the screen's edge, then slide in
@@ -298,13 +329,14 @@ tiling_update :: proc(dt: f32) {
 					t.appear = 1
 				}
 			} else if t.fresh {
-				t.anim = t.rect
+				t.anim, t.vel = t.rect, {}
 				t.fresh = false
 			} else if drag.kind != .None && drag.window == t.window {
 				// held by the pointer: no easing
-				t.anim = {t.rect[0] + t.drag_offset.x, t.rect[1] + t.drag_offset.y, t.rect[2], t.rect[3]}
+				t.anim, t.vel = {t.rect[0] + t.drag_offset.x, t.rect[1] + t.drag_offset.y, t.rect[2], t.rect[3]}, {}
 			} else {
-				for k in 0 ..< 4 do t.anim[k] = damp(t.anim[k], t.rect[k], 16, dt)
+				spring_rect(&t.anim, &t.vel, t.rect, dt)
+				if t.anim != t.rect do tiles_moving = true
 			}
 			if t.enter != {} {
 				t.appear = 0 // hidden until it slides in
@@ -465,6 +497,9 @@ screen_surface_draw :: proc(ws: ^Workspace, wi: int) -> Draw {
 // The screen textures to draw this frame.
 screens_tube_passes :: proc() -> []Tube_Pass {
 	out := make([dynamic]Tube_Pass, context.temp_allocator)
+	// first the resizing windows' snapshots and cross-fades: the screens sample them
+	append(&out, ..snapshot_passes[:])
+	clear(&snapshot_passes)
 	for &ws in scene.workspaces {
 		if texture_get(ws.screen.tube) != nil && !ws.screen.tube_skip do append(&out, Tube_Pass{texture = ws.screen.tube, draws = ws.screen.draws[:]})
 	}

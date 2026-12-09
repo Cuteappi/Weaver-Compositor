@@ -146,6 +146,8 @@ tile_remove :: proc(w: Window) {
 	ws, i := workspace_of(w)
 	if ws == nil do return
 	delete(ws.screen.tiles[i].last_items)
+	texture_release(ws.screen.tiles[i].snap)
+	texture_release(ws.screen.tiles[i].mix)
 	ordered_remove(&ws.screen.tiles, i)
 	if ws.screen.focused >= i do ws.screen.focused = max(ws.screen.focused - 1, 0)
 	if is_current(ws) do seat_focus_window(ws_focused_window(ws))
