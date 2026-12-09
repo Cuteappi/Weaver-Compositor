@@ -60,6 +60,7 @@ Phys_Object :: struct {
 	home_q:  Quat,
 	hover:   f32,   // highlight, animated
 	spawned: bool,  // added at run time (removed first when there are too many)
+	sounded: f32,   // physics time it last made a sound (booth_physics.odin loose_impacts)
 }
 
 // Two things struck each other hard enough to hear: loose object `object` and `other`

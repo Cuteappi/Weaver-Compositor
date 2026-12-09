@@ -193,9 +193,6 @@ LOOSE_SOUND := [Loose_Kind]Impact_Material {
 	.Cone        = .Plastic,
 }
 
-@(private = "file")
-last_impact: [PHYS_MAX_OBJECTS + 16]f32 // when each object last made a sound (physics time)
-
 // This frame's collisions, as sounds: each object that struck something, as loud as it hit
 // (from PHYS_HIT_SPEED, silent, to about 5 m/s, full), quieter further from the camera and
 // panned to its side of the view. An object bouncing or rattling sounds at most every 60
@@ -207,14 +204,23 @@ loose_impacts :: proc(hits: []Phys_Hit) {
 	right := linalg.normalize(linalg.cross(cam.target - cam.eye, Vec3{0, 1, 0}))
 	played := 0
 	sound_one :: proc(i: int, speed: f32, point, eye, right: Vec3) -> bool {
-		if i < 0 || i >= len(physics.objects) || i >= len(last_impact) do return false
-		if physics.time - last_impact[i] < 0.06 do return false
-		last_impact[i] = physics.time
+		if i < 0 || i >= len(physics.objects) do return false
+		o := &physics.objects[i]
+		if physics.time - o.sounded < 0.06 do return false
+		o.sounded = physics.time
 		strength := math.sqrt(clamp((speed - PHYS_HIT_SPEED) / 5, 0, 1))
 		d := point - eye
 		dist := linalg.length(d)
 		pan := linalg.dot(d, right) / max(dist, 0.5)
-		sound_impact(LOOSE_SOUND[Loose_Kind(physics.objects[i].kind)], strength / (1 + 0.25 * max(dist - 1.5, 0)), pan * 0.8)
+		// the launcher's app tiles are physics objects too (drawers.odin TILE_KIND + t)
+		kind := o.kind
+		material: Impact_Material
+		switch {
+		case kind >= TILE_KIND:                    material = .Plastic
+		case kind >= 0 && kind < len(Loose_Kind): material = LOOSE_SOUND[Loose_Kind(kind)]
+		case:                                      return false
+		}
+		sound_impact(material, strength / (1 + 0.25 * max(dist - 1.5, 0)), pan * 0.8)
 		return true
 	}
 	for h in hits {
