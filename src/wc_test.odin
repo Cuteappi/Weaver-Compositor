@@ -50,7 +50,8 @@ test_layouts_tile_without_overlap :: proc(t: ^testing.T) {
 		for n in 1 ..= 5 {
 			s := Screen{layout = layout, ratio = 0.55}
 			defer delete(s.tiles)
-			for _ in 0 ..< n do append(&s.tiles, Tile{})
+			defer delete(s.dwindle)
+			for k in 0 ..< n do append(&s.tiles, Tile{window = {u32(k), 1}}) // (dwindle keys its tree by window)
 			layout_tiles(&s, area, TILE_GAP_IN)
 			for a, i in s.tiles {
 				r := a.rect

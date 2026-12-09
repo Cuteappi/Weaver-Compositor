@@ -99,6 +99,7 @@ focus_tile :: proc(ws: ^Workspace, i: int, raise := true) {
 }
 
 tile_add :: proc(ws: ^Workspace, w: Window, floating := false) {
+	ws.screen.split_target = ws_focused_window(ws) // dwindle: the new window splits this one
 	tile := Tile{window = w, fresh = true, floating = floating}
 	if tile_floats(&ws.screen, &tile) {
 		tile.float_rect = default_float_rect(w, ws)
@@ -243,6 +244,7 @@ tiling_swap_dir :: proc(dir: [2]f32) {
 	i := neighbour(ws, dir)
 	if i < 0 do return
 	s := &ws.screen
+	dwindle_swap(s, s.tiles[i].window, s.tiles[s.focused].window)
 	s.tiles[i], s.tiles[s.focused] = s.tiles[s.focused], s.tiles[i]
 	focus_tile(ws, i)
 }
@@ -253,6 +255,7 @@ tiling_promote :: proc() {
 	if ws == nil || ws.screen.focused == 0 do return
 	s := &ws.screen
 	t := s.tiles[s.focused]
+	if first := dwindle_first(s); first != {} do dwindle_swap(s, t.window, first)
 	ordered_remove(&s.tiles, s.focused)
 	inject_at(&s.tiles, 0, t)
 	focus_tile(ws, 0)
@@ -316,6 +319,7 @@ tiling_send_to :: proc(n: int) {
 	}
 	tile_remove(w)
 	dd := desk_size(dst)
+	if len(dst.tiles) > 0 do dst.split_target = dst.tiles[clamp(dst.focused, 0, len(dst.tiles) - 1)].window
 	append(&dst.tiles, Tile{window = w, fresh = true, enter = -dir * (dd.x + dd.y)})
 	dst.focused = len(dst.tiles) - 1
 	scene_go_to(n)
@@ -587,6 +591,7 @@ tiling_end_drag :: proc() {
 				if j == i || tile_layer(s, &o) != 0 do continue
 				if m.x >= o.rect[0] && m.y >= o.rect[1] && m.x < o.rect[0] + o.rect[2] && m.y < o.rect[1] + o.rect[3] {
 					s.tiles[i].anim, o.anim = o.anim, s.tiles[i].anim
+					dwindle_swap(s, s.tiles[i].window, o.window)
 					s.tiles[i], s.tiles[j] = s.tiles[j], s.tiles[i]
 					focus_tile(ws, j)
 					break

@@ -253,16 +253,8 @@ layout_tiles :: proc(s: ^Screen, area: [4]f32, gap: f32) {
 	switch s.layout {
 	case .Floating: // every tile floated above
 	case .Dwindle:
-		r := area
-		for i in 0 ..< n {
-			if i == n - 1 {
-				s.tiles[tiled[i]].rect = r
-				break
-			}
-			a, b := split(r, s.ratio if i == 0 else 0.5, r[2] >= r[3], gap)
-			s.tiles[tiled[i]].rect = a
-			r = b
-		}
+		dwindle_sync(s, tiled[:])
+		if s.dw_root > 0 do dwindle_place(s, tiled[:], s.dw_root - 1, area, gap, true)
 	case .Master:
 		if n == 1 {
 			s.tiles[tiled[0]].rect = area
@@ -564,4 +556,134 @@ window_desktop_rect :: proc(w: Window) -> ([4]f32, bool) {
 		}
 	}
 	return {}, false
+}
+
+// ---------------------------------------------------------------------------- dwindle
+
+// Brings the split tree in line with the tiled windows: windows that left are taken out
+// (their sibling takes the parent's place), new ones split the window that had focus when
+// they opened (Screen.split_target), on the side the pointer is on.
+@(private = "file")
+dwindle_sync :: proc(s: ^Screen, tiled: []int) {
+	in_layout :: proc(s: ^Screen, tiled: []int, w: Window) -> bool {
+		for i in tiled do if s.tiles[i].window == w do return true
+		return false
+	}
+	for &n, i in s.dwindle {
+		if n.used && n.child[0] < 0 && !in_layout(s, tiled, n.window) do dwindle_remove(s, i)
+	}
+	for i in tiled {
+		w := s.tiles[i].window
+		if dwindle_leaf(s, w) < 0 do dwindle_insert(s, w)
+	}
+}
+
+dwindle_leaf :: proc(s: ^Screen, w: Window) -> int {
+	for n, i in s.dwindle do if n.used && n.child[0] < 0 && n.window == w do return i
+	return -1
+}
+
+@(private = "file")
+dwindle_alloc :: proc(s: ^Screen, n: Dwindle_Node) -> int {
+	node := n
+	node.used = true
+	for &x, i in s.dwindle do if !x.used {
+		x = node
+		return i
+	}
+	append(&s.dwindle, node)
+	return len(s.dwindle) - 1
+}
+
+@(private = "file")
+dwindle_insert :: proc(s: ^Screen, w: Window) {
+	leaf := Dwindle_Node{window = w, parent = -1, child = {-1, -1}}
+	if s.dw_root == 0 {
+		s.dw_root = dwindle_alloc(s, leaf) + 1
+		return
+	}
+	// the window to split: the one that had focus, else the last one laid out
+	target := dwindle_leaf(s, s.split_target)
+	if target < 0 {
+		for n, i in s.dwindle do if n.used && n.child[0] < 0 do target = i
+	}
+	t := s.dwindle[target]
+	// first or second half: the side of it the pointer is on (along the way it will
+	// split: side by side when wider than tall), the second when the pointer is elsewhere
+	first := false
+	r := t.rect
+	if m := dwindle_pointer(s); m.x >= r[0] && m.y >= r[1] && m.x < r[0] + r[2] && m.y < r[1] + r[3] {
+		first = m.x < r[0] + r[2] * 0.5 if r[2] >= r[3] else m.y < r[1] + r[3] * 0.5
+	}
+	sp := dwindle_alloc(s, Dwindle_Node{parent = t.parent, rect = t.rect})
+	nl := dwindle_alloc(s, Dwindle_Node{window = w, parent = sp, child = {-1, -1}, rect = t.rect})
+	s.dwindle[sp].child = {nl, target} if first else {target, nl}
+	if t.parent < 0 {
+		s.dw_root = sp + 1
+	} else {
+		p := &s.dwindle[t.parent]
+		if p.child[0] == target do p.child[0] = sp
+		else do p.child[1] = sp
+	}
+	s.dwindle[target].parent = sp
+}
+
+// The pointer on this screen's desktop, or far away if the screen is not the one in use.
+@(private = "file")
+dwindle_pointer :: proc(s: ^Screen) -> Vec2 {
+	ws := current_ws()
+	if ws == nil || &ws.screen != s do return {-1e9, -1e9}
+	return desk_point(s, input.mouse)
+}
+
+@(private = "file")
+dwindle_remove :: proc(s: ^Screen, leaf: int) {
+	p := s.dwindle[leaf].parent
+	s.dwindle[leaf].used = false
+	if p < 0 {
+		s.dw_root = 0
+		return
+	}
+	pn := s.dwindle[p]
+	sib := pn.child[1] if pn.child[0] == leaf else pn.child[0]
+	s.dwindle[sib].parent = pn.parent
+	if pn.parent < 0 {
+		s.dw_root = sib + 1
+	} else {
+		g := &s.dwindle[pn.parent]
+		if g.child[0] == p do g.child[0] = sib
+		else do g.child[1] = sib
+	}
+	s.dwindle[p].used = false
+}
+
+// Lays the tree out in `r`: a leaf's window gets the rect; a split halves it (the first,
+// root split at the screen's ratio, MOD+[ / MOD+]).
+@(private = "file")
+dwindle_place :: proc(s: ^Screen, tiled: []int, node: int, r: [4]f32, gap: f32, root: bool) {
+	n := &s.dwindle[node]
+	n.rect = r
+	if n.child[0] < 0 {
+		for i in tiled do if s.tiles[i].window == n.window do s.tiles[i].rect = r
+		return
+	}
+	a, b := split(r, s.ratio if root else 0.5, r[2] >= r[3], gap)
+	c := n.child
+	dwindle_place(s, tiled, c[0], a, gap, false)
+	dwindle_place(s, tiled, c[1], b, gap, false)
+}
+
+// Two windows trade places in the tree (swapping tiles, dragging one onto another).
+dwindle_swap :: proc(s: ^Screen, a, b: Window) {
+	ia, ib := dwindle_leaf(s, a), dwindle_leaf(s, b)
+	if ia < 0 || ib < 0 do return
+	s.dwindle[ia].window, s.dwindle[ib].window = b, a
+}
+
+// The window in the first half of the first split (MOD+SHIFT+Enter makes the focused one it).
+dwindle_first :: proc(s: ^Screen) -> Window {
+	if s.dw_root == 0 do return {}
+	n := s.dw_root - 1
+	for s.dwindle[n].child[0] >= 0 do n = s.dwindle[n].child[0]
+	return s.dwindle[n].window
 }

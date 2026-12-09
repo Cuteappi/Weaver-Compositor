@@ -21,8 +21,20 @@ Surface_Item :: struct {
 	layer:   int,          // 0 = window, 1+ = popup depth
 }
 
+// The dwindle layout is a binary tree, as in Hyprland: each leaf is a window, each inner
+// node splits its rect in two (side by side when it is wider than tall, else stacked). A
+// new window splits the window that had focus (the one under the pointer), on the side of
+// it the pointer is on.
+Dwindle_Node :: struct {
+	window:  Window, // a leaf's window ({} for a split)
+	parent:  int,    // -1: the root
+	child:   [2]int, // a split's two halves (-1 for a leaf)
+	rect:    [4]f32, // where it was laid out last
+	used:    bool,
+}
+
 Layout_Kind :: enum {
-	Dwindle, // each new window splits the last one, alternating with the free space's shape
+	Dwindle, // a split tree: each new window splits the focused one (Dwindle_Node)
 	Master,  // one big window on the left, the rest stacked on the right
 	Floating, // nothing is tiled: every window floats where you put it (MOD+drag)
 }
@@ -102,6 +114,9 @@ Screen :: struct {
 	focused:     int,
 	layout:      Layout_Kind,
 	ratio:       f32, // master width / first split
+	dwindle:     [dynamic]Dwindle_Node, // the dwindle layout's split tree (screen_geometry.odin)
+	dw_root:     int,    // its root, + 1 (0: empty)
+	split_target: Window, // the window a new one splits (focused when it opened)
 	appear:      f32,
 	effect:      Effect,
 	focus:       f32, // animated focus glow (0..1)

@@ -64,6 +64,7 @@ Texture_Handle         :: core.Texture_Handle
 Window                 :: core.Window
 Surface_Item           :: core.Surface_Item
 Layout_Kind            :: core.Layout_Kind
+Dwindle_Node :: core.Dwindle_Node
 Tile                   :: core.Tile
 Ghost                  :: core.Ghost
 TUBE_BULGE             :: core.TUBE_BULGE

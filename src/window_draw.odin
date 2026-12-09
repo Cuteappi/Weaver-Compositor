@@ -77,6 +77,7 @@ tiling_shutdown :: proc() {
 		delete(ws.screen.ghosts)
 		for t in ws.screen.tiles do delete(t.last_items)
 		delete(ws.screen.tiles)
+		delete(ws.screen.dwindle)
 		delete(ws.screen.draws)
 		texture_release(ws.screen.tube)
 		mesh_destroy(&ws.screen.surface)

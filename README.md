@@ -210,8 +210,9 @@ hot-reloaded, sandboxed Lua, and an in-scene editor lets you rearrange the monit
   only once the GPU is done with them. That holds even when a client is destroyed in
   the middle of a frame.
 - **Workspaces are tiled by default** (`src/tiling.odin`). Windows are laid out over the
-  workspace's desktop (its TV's glass), with Hyprland-style **dwindle** (each window splits the
-  last, along the free space's longer side) or **master** (one big window on the left, a
+  workspace's desktop (its TV's glass), with Hyprland-style **dwindle** (a split tree: a new
+  window splits the window under the pointer, along its longer side, on the side the pointer
+  is on) or **master** (one big window on the left, a
   stack on the right) layouts, gaps, and tiles that slide into place. The desktop is mapped
   onto the workspace's screen in the scene, and the docked camera distance is chosen so that
   mapping lands on a whole number of output pixels (`dock_mpp`, `picture_rect`): flying in,
