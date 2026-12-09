@@ -24,7 +24,8 @@ PHYS_SUBSTEPS  :: 4
 PHYS_MAX_STEPS :: 4  // per frame: beyond that the simulation slows down instead
 PHYS_MAX_OBJECTS :: 64 // spawning more removes the oldest spawned one
 PHYS_FLOOR_Y   :: f32(-4) // below this an object has fallen out of the world: it is put back
-PHYS_BOUNDS    :: f32(12) // ... and likewise this far from the origin (thrown out of the alley)
+PHYS_BOUNDS    :: f32(12)
+PHYS_HIT_SPEED :: f32(0.3) // m/s: slower collisions are silent // ... and likewise this far from the origin (thrown out of the alley)
 
 // A loose object's collision shape (in its own space, centred on its origin).
 Phys_Shape :: union {
@@ -61,11 +62,21 @@ Phys_Object :: struct {
 	spawned: bool,  // added at run time (removed first when there are too many)
 }
 
+// Two things struck each other hard enough to hear: loose object `object` and `other`
+// (another loose object, or -1: the scenery), at `speed` m/s towards each other.
+Phys_Hit :: struct {
+	object, other: int,
+	speed:         f32,
+	point:         Vec3,
+}
+
 Physics :: struct {
 	world:   b3.WorldId,
 	ok:      bool,
 	accum:   f32,
+	time:    f32, // seconds simulated
 	objects: [dynamic]Phys_Object,
+	hits:    [dynamic]Phys_Hit, // this frame's (Box3D hit events), for the sounds
 	using shared: core.Physics_Shared, // hover: WC reads it
 	grab:    struct {
 		active:    bool,
@@ -84,6 +95,7 @@ physics: Physics = {hover = -1}
 physics_init :: proc() {
 	def := b3.DefaultWorldDef()
 	def.gravity = {0, -9.81, 0}
+	def.hitEventThreshold = PHYS_HIT_SPEED
 	physics.world = b3.CreateWorld(def)
 	physics.ok = b3.World_IsValid(physics.world)
 	physics.hover = -1
@@ -98,6 +110,7 @@ physics_init :: proc() {
 physics_shutdown :: proc() {
 	if physics.ok do b3.DestroyWorld(physics.world)
 	delete(physics.objects)
+	delete(physics.hits)
 	physics = {hover = -1}
 }
 
@@ -140,6 +153,7 @@ physics_add_object :: proc(shape: Phys_Shape, mat: Phys_Material, pos: Vec3, rot
 	sd.density = mat.density
 	sd.baseMaterial.friction = mat.friction
 	sd.baseMaterial.restitution = mat.restitution
+	sd.enableHitEvents = true // it makes a sound when it strikes something
 	switch s in shape {
 	case Phys_Box:
 		hull := b3.MakeBoxHull(s.half.x, s.half.y, s.half.z)
@@ -191,7 +205,11 @@ physics_update :: proc(dt: f32) {
 		physics.accum -= PHYS_STEP
 		grab_spring()
 		b3.World_Step(physics.world, PHYS_STEP, PHYS_SUBSTEPS)
+		physics.time += PHYS_STEP
+		collect_hits()
 	}
+	loose_impacts(physics.hits[:]) // what they sound like (booth_physics.odin)
+	clear(&physics.hits)
 	for &o, i in physics.objects {
 		o.hover = damp(o.hover, 1 if i == physics.hover || (physics.grab.active && physics.grab.object == i) else 0, 14, dt)
 		// fell through a gap or was thrown over a roof: put it back where it started
@@ -200,6 +218,25 @@ physics_update :: proc(dt: f32) {
 			b3.Body_SetLinearVelocity(o.body, {})
 			b3.Body_SetAngularVelocity(o.body, {})
 		}
+	}
+}
+
+// The step's collisions that were fast enough to hear (Box3D only reports those faster
+// than PHYS_HIT_SPEED). Not in the first second: the objects settling where they were put.
+@(private = "file")
+collect_hits :: proc() {
+	ev := b3.World_GetContactEvents(physics.world)
+	if physics.time < 1 do return
+	object_of :: proc(shape: b3.ShapeId) -> int {
+		body := b3.Shape_GetBody(shape)
+		for o, i in physics.objects do if o.body == body do return i
+		return -1
+	}
+	for h in ev.hitEvents[:ev.hitCount] {
+		a, b := object_of(h.shapeIdA), object_of(h.shapeIdB)
+		if a < 0 && b < 0 do continue
+		if a < 0 do a, b = b, a
+		append(&physics.hits, Phys_Hit{a, b, h.approachSpeed, h.point})
 	}
 }
 

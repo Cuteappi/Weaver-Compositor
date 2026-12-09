@@ -95,6 +95,8 @@ sound_commands :: proc() {
 			sound.shot_mech_c = {svf_coef(2400 + 500 * sound.shot_seed, 0.93), svf_coef(4300 + 300 * sound.shot_seed, 0.95), svf_coef(6100 - 700 * sound.shot_seed, 0.96)}
 		case .Degauss:
 			sound.degauss_t = 0.0001
+		case .Impact:
+			impact_start(Impact_Material(cmd.a & 0xff), cmd.f, f32((cmd.a >> 8) - 128) / 100)
 		}
 	}
 	sync.atomic_store_explicit(&sound.cmd_r, r, .Release)
@@ -268,6 +270,9 @@ finish_block :: proc(out: [][2]f32) #no_bounds_check {
 			sound.degauss_t += 1 / AU_SR
 			if t > 1.2 do sound.degauss_t = 0
 		}
+		il, ir := impact_sample() // cans, bottles, crates striking things
+		l += il
+		r += ir
 		if sound.thump_t > 0 {
 			t := sound.thump_t
 			f := 42 + 90 * math.exp(-t / 0.03)

@@ -69,6 +69,7 @@ Sound_Cmd_Kind :: enum u8 {
 	Click,   // a tape deck key
 	Shot,    // the pistol
 	Degauss, // a TV's MODE or DOT changed: the degaussing coil's thunk and hum
+	Impact,  // a loose object struck something: a = material | (pan + 128) << 8, f = strength
 }
 
 Sound_Cmd :: struct {

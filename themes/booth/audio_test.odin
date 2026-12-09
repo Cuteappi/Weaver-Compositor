@@ -118,6 +118,7 @@ test_music_renders_clean :: proc(t: ^testing.T) {
 		if wav_dir != "" do write_wav(fmt.tprintf("%s/%s.wav", wav_dir, cs.name), frames)
 	}
 	check_gunshot(t)
+	check_impacts(t)
 }
 
 @(test)
@@ -180,6 +181,34 @@ check_gunshot :: proc(t: ^testing.T) {
 	testing.expectf(t, tail < hit - 12 && tail > -60, "gunshot: tail %.1f dBFS (hit %.1f)", tail, hit)
 	testing.expectf(t, late < -60, "gunshot: still %.1f dBFS after 2.5 s", late)
 	if dir := os.get_env("WC_AUDIO_WAV", context.temp_allocator); dir != "" do write_wav(fmt.tprintf("%s/gunshot.wav", dir), frames)
+}
+
+// The loose objects striking things: each material soft, medium and hard, panned left to
+// right. Loud enough to hear on a hard hit, never clipping, silent soon after.
+@(private = "file")
+check_impacts :: proc(t: ^testing.T) {
+	frames := make([][2]f32, 16 * AUDIO_RATE)
+	defer delete(frames)
+	at := 0
+	peak: [Impact_Material]f32
+	for m in Impact_Material {
+		for s, k in ([]f32{0.25, 0.6, 1}) {
+			sound_push({.Impact, i32(m) | (i32(k * 100 - 100) + 128) << 8, s})
+			n := AUDIO_RATE * 3 / 5
+			for i := at; i < at + n; i += 512 do sound_render(frames[i:min(i + 512, at + n)])
+			for f in frames[at:at + n] do peak[m] = max(peak[m], abs(f[0]), abs(f[1]))
+			at += n
+		}
+	}
+	for i := at; i < len(frames); i += 512 do sound_render(frames[i:min(i + 512, len(frames))])
+	quiet: f32
+	for f in frames[len(frames) - AUDIO_RATE / 2:] do quiet = max(quiet, abs(f[0]), abs(f[1]))
+	fmt.printfln("impacts   peaks %v  last 0.5 s %.6f", peak, quiet)
+	for m in Impact_Material {
+		testing.expectf(t, peak[m] > 0.05 && peak[m] < 0.999, "impact %v: peak %.3f", m, peak[m])
+	}
+	testing.expectf(t, quiet < 1e-3, "impacts: still ringing (%.4f)", quiet)
+	if dir := os.get_env("WC_AUDIO_WAV", context.temp_allocator); dir != "" do write_wav(fmt.tprintf("%s/impacts.wav", dir), frames)
 }
 
 // The theme tested on its own: the few WC services the audio code calls, standing in for

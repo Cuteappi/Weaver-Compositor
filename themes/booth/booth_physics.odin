@@ -2,6 +2,7 @@
 package booth
 
 import "core:math"
+import "core:math/linalg"
 
 // ---------------------------------------------------------------------------- physics
 
@@ -177,4 +178,48 @@ booth_loose_kind :: proc(name: string) -> (Loose_Kind, bool) {
 	case "cone": return .Cone, true
 	}
 	return {}, false
+}
+
+// ---------------------------------------------------------------------------- sounds
+
+@(private = "file")
+LOOSE_SOUND := [Loose_Kind]Impact_Material {
+	.Crate_Green = .Wood,
+	.Crate_Wood  = .Wood,
+	.Can_Red     = .Can,
+	.Can_Blue    = .Can,
+	.Bottle      = .Glass,
+	.Ball        = .Rubber,
+	.Cone        = .Plastic,
+}
+
+@(private = "file")
+last_impact: [PHYS_MAX_OBJECTS + 16]f32 // when each object last made a sound (physics time)
+
+// This frame's collisions, as sounds: each object that struck something, as loud as it hit
+// (from PHYS_HIT_SPEED, silent, to about 5 m/s, full), quieter further from the camera and
+// panned to its side of the view. An object bouncing or rattling sounds at most every 60
+// ms, and a frame at most six hits (a crate landing on a pile of cans is one crash, not a
+// machine gun).
+@(private)
+loose_impacts :: proc(hits: []Phys_Hit) {
+	cam := scene.camera
+	right := linalg.normalize(linalg.cross(cam.target - cam.eye, Vec3{0, 1, 0}))
+	played := 0
+	sound_one :: proc(i: int, speed: f32, point, eye, right: Vec3) -> bool {
+		if i < 0 || i >= len(physics.objects) || i >= len(last_impact) do return false
+		if physics.time - last_impact[i] < 0.06 do return false
+		last_impact[i] = physics.time
+		strength := math.sqrt(clamp((speed - PHYS_HIT_SPEED) / 5, 0, 1))
+		d := point - eye
+		dist := linalg.length(d)
+		pan := linalg.dot(d, right) / max(dist, 0.5)
+		sound_impact(LOOSE_SOUND[Loose_Kind(physics.objects[i].kind)], strength / (1 + 0.25 * max(dist - 1.5, 0)), pan * 0.8)
+		return true
+	}
+	for h in hits {
+		if played >= 6 do break
+		if sound_one(h.object, h.speed, h.point, cam.eye, right) do played += 1
+		if h.other >= 0 && sound_one(h.other, h.speed, h.point, cam.eye, right) do played += 1
+	}
 }
