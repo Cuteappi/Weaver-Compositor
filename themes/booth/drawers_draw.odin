@@ -110,6 +110,7 @@ search_bar :: proc(solid, glow: ^[dynamic]Draw, i: int, m: Mat4) {
 	if len(name) > 22 do name = fmt.tprintf("%s~", name[:21])
 	status := fmt.tprintf("< %s >", d.groups[i].name)
 	if len(d.query) > 0 do status = fmt.tprintf("%d MATCH%s", d.matches, "" if d.matches == 1 else "ES")
+	if disp := spawn_display(); disp != "" do status = fmt.tprintf("%s  ON %s", status, strings.to_upper(disp, context.temp_allocator))
 	text := fmt.tprintf("%s   %s", name, status) if name != "" else status
 	world_text(glow, "drawers.search.right", &ui.font_mono_bold, text, 48, xf(frame, {0.15, 0, 0.0008}), rot, right, 0.0068, .Right, VFD, 2.0, 2, 9)
 }

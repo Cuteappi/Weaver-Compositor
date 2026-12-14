@@ -8,6 +8,7 @@ import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import "core:sync"
 import "core:sys/posix"
@@ -99,13 +100,18 @@ spawn :: proc(cmd: string, name := "") {
 	if mesa_prime_hint() do append(&env, "DRI_PRIME=1")
 	append(&env, nil)
 
-	argv := []cstring{"/bin/sh", "-c", strings.clone_to_cstring(cmd, context.temp_allocator), nil}
+	// Nested, the host's WAYLAND_DISPLAY is in our own environment and anything that
+	// re-reads it (wrappers, `env` lines, login shells) would put the app on the host. So
+	// the command names our socket itself as well.
+	line := cmd
+	if base.backend == .Nested do line = fmt.tprintf("export WAYLAND_DISPLAY=%s; unset DISPLAY WAYLAND_SOCKET; %s", comp.socket, own_instance(cmd))
+	argv := []cstring{"/bin/sh", "-c", strings.clone_to_cstring(line, context.temp_allocator), nil}
 	pid: posix.pid_t
 	if err := posix.posix_spawn(&pid, "/bin/sh", nil, nil, raw_data(argv), raw_data(env)); err != .NONE {
 		log.errorf("failed to launch %q: %v", cmd, err)
 		return
 	}
-	log.infof("launched %q (pid %d)", cmd, pid)
+	log.infof("launched %q on %s (pid %d)", cmd, comp.socket, pid)
 	child_track(pid)
 	label := name
 	if label == "" {
@@ -113,6 +119,78 @@ spawn :: proc(cmd: string, name := "") {
 		label = filepath.base(first)
 	}
 	append(&launches, Launch{pid = pid, name = strings.clone(label), at_ns = time_ns(), windows = comp.windows_opened})
+}
+
+// Browsers and editors run once per profile: launched again, they hand the request to the
+// copy already running and exit, and that copy opens the window on its own display, the
+// host's. Nested, when such an app already runs on the host, it is started with a
+// profile of its own (kept under ~/.local/share/weaver/profiles, so it remembers logins
+// from one WC session to the next) so this copy is a new one, on our display.
+@(private = "file")
+FIREFOX_LIKE := []string{"zen", "zen-bin", "zen-browser", "firefox", "firefox-esr", "firefox-developer-edition", "librewolf", "floorp", "waterfox", "thunderbird"}
+@(private = "file")
+CHROMIUM_LIKE := []string{"chromium", "google-chrome", "google-chrome-stable", "brave", "brave-browser", "vivaldi", "vivaldi-stable", "microsoft-edge", "microsoft-edge-stable", "code", "code-oss", "codium", "vscodium", "cursor", "obsidian", "discord", "slack", "spotify"}
+
+own_instance :: proc(cmd: string) -> string {
+	trimmed := strings.trim_space(cmd)
+	first, _, rest := strings.partition(trimmed, " ")
+	name := filepath.base(first)
+	firefox := slice.contains(FIREFOX_LIKE, name)
+	if !firefox && !slice.contains(CHROMIUM_LIKE, name) do return cmd
+	if !running_elsewhere(first) do return cmd
+
+	data := os.get_env("XDG_DATA_HOME", context.temp_allocator)
+	if data == "" do data = fmt.tprintf("%s/.local/share", os.get_env("HOME", context.temp_allocator))
+	dir := fmt.tprintf("%s/weaver/profiles/%s", data, name)
+	os.make_directory_all(dir)
+	log.infof("%s already runs on another display: starting a copy with its own profile (%s)", name, dir)
+	flags := fmt.tprintf("--profile '%s' --no-remote", dir) if firefox else fmt.tprintf("--user-data-dir='%s'", dir)
+	return fmt.tprintf("%s %s %s", first, flags, rest)
+}
+
+// Whether the program `cmd0` names runs as a client of some other display: its process
+// (matched by executable path, or by name for launcher scripts) has a WAYLAND_DISPLAY
+// that is not ours.
+@(private = "file")
+running_elsewhere :: proc(cmd0: string) -> bool {
+	path := cmd0
+	if !strings.contains(cmd0, "/") {
+		for d in strings.split(os.get_env("PATH", context.temp_allocator), ":", context.temp_allocator) {
+			p := fmt.tprintf("%s/%s", d, cmd0)
+			if os.exists(p) { path = p; break }
+		}
+	}
+	real := path
+	if r := posix.realpath(strings.clone_to_cstring(path, context.temp_allocator), nil); r != nil {
+		real = strings.clone(string(r), context.temp_allocator)
+		posix.free(r)
+	}
+	names := []string{filepath.base(cmd0), filepath.base(real)}
+
+	procs, err := os.read_all_directory_by_path("/proc", context.temp_allocator)
+	if err != nil do return false
+	buf: [4096]u8
+	for fi in procs {
+		if fi.type != .Directory || len(fi.name) == 0 || fi.name[0] < '0' || fi.name[0] > '9' do continue
+		n := posix.readlink(strings.clone_to_cstring(fmt.tprintf("/proc/%s/exe", fi.name), context.temp_allocator), raw_data(buf[:]), len(buf))
+		if n <= 0 do continue
+		exe := string(buf[:n])
+		if exe != real && !slice.contains(names, filepath.base(exe)) do continue
+		environ, e := os.read_entire_file_from_path(fmt.tprintf("/proc/%s/environ", fi.name), context.temp_allocator)
+		if e != nil do continue
+		for kv in strings.split(string(environ), "\x00", context.temp_allocator) {
+			if strings.has_prefix(kv, "WAYLAND_DISPLAY=") {
+				if kv[len("WAYLAND_DISPLAY="):] != comp.socket do return true
+			}
+		}
+	}
+	return false
+}
+
+// The display the launcher names: our socket when we run nested in another compositor
+// (where launching on the wrong one is possible), nothing on the DRM backend.
+spawn_display :: proc() -> string {
+	return comp.socket if base.backend == .Nested else ""
 }
 
 // Hybrid laptops rendering on a dGPU Mesa cannot drive (NVIDIA's own driver): dma-buf

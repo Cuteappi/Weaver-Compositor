@@ -54,6 +54,7 @@ screen_uv:            proc(s: ^Screen, ray: Ray) -> (uv: Vec2, ok: bool)
 script_on_prop:       proc(name: string) -> bool
 script_toast:         proc(text: string, is_error: bool)
 spawn:                proc(cmd: string, name := "")
+spawn_display:        proc() -> string
 target_quad:          proc(size: Vec2, x, y, w, h: f32) -> Mat4
 text_canvas:          proc(font: ^Font, text: string, w, h: i32, max_px: f32) -> []u32
 texture_create:       proc(w, h: u32, opaque: bool) -> Texture_Handle
@@ -115,6 +116,7 @@ theme_api :: proc(h: ^core.Host_API) -> core.Theme_API {
 	script_on_prop = h.script_on_prop
 	script_toast = h.script_toast
 	spawn = h.spawn
+	spawn_display = h.spawn_display
 	target_quad = h.target_quad
 	text_canvas = h.text_canvas
 	texture_create = h.texture_create

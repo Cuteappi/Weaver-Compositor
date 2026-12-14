@@ -20,7 +20,7 @@
 #   /usr/lib/weaver/weaver-share-picker           ... picked from a menu when an app can share windows
 
 pkgname=weaver
-pkgver=0.1.0.r20261208.233908
+pkgver=0.1.0.r20261209.001749
 pkgrel=1
 pkgdesc='Weaver Compositor (WC): a 3D Wayland compositor in Odin and Vulkan, your desktop is a neon terminal booth'
 arch=(x86_64)

@@ -40,7 +40,7 @@ end
 -- Browsers go to workspace 2, chat apps to 3; everything else uses the default rule.
 function on_window_open(app_id, title)
   app_id = string.lower(app_id or "")
-  if app_id:find("firefox") or app_id:find("chrom") then return 2 end
+  if app_id:find("firefox") or app_id:find("zen") or app_id:find("chrom") then return 2 end
   if app_id:find("discord") or app_id:find("vesktop") then return 3 end
   return nil
 end

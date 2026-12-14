@@ -205,6 +205,7 @@ theme_link :: proc() {
 		script_on_prop = script_on_prop,
 		script_toast = script_toast,
 		spawn = spawn,
+		spawn_display = spawn_display,
 		target_quad = target_quad,
 		text_canvas = text_canvas,
 		texture_create = texture_create,

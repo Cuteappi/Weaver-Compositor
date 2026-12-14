@@ -58,6 +58,7 @@ Host_API :: struct {
 	script_on_prop:       proc(name: string) -> bool,
 	script_toast:         proc(text: string, is_error: bool),
 	spawn:                proc(cmd: string, name := ""),
+	spawn_display:        proc() -> string, // the WAYLAND_DISPLAY apps launch on when nested, else ""
 	target_quad:          proc(size: Vec2, x, y, w, h: f32) -> Mat4,
 	text_canvas:          proc(font: ^Font, text: string, w, h: i32, max_px: f32) -> []u32,
 	texture_create:       proc(w, h: u32, opaque: bool) -> Texture_Handle,
