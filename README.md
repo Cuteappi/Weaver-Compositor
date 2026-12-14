@@ -23,10 +23,29 @@ tiling desktop.
 - Runs nested in another compositor or on its own from a VT (DRM/KMS)
 - Screen and window capture for OBS, grim and browsers
 
-## Build
+## Install
 
-Needs `odin`, Slang's `slangc`, `vulkan-icd-loader`, `libdrm`, `libinput`, `seatd`,
-`libxkbcommon`, `sdl3`, `wayland` and `wayland-protocols`.
+WC supports Arch Linux only for now. It has not been tested on other distributions, and
+the only package is the Arch one.
+
+Install the dependencies with pacman:
+
+```sh
+sudo pacman -S odin vulkan-icd-loader libdrm libinput seatd libxkbcommon lua sdl3 wayland wayland-protocols
+```
+
+Slang's `slangc` is not in the Arch repos. Get it from the
+[Slang releases](https://github.com/shader-slang/slang/releases) and put it on your `PATH`.
+
+To install WC as a login session, build the package and install it:
+
+```sh
+cd packaging/arch && makepkg -si
+```
+
+Then pick **Weaver Compositor** in your display manager's session list.
+
+To build and run it without installing:
 
 ```sh
 odin run build_wc.odin -file               # debug build
@@ -34,8 +53,6 @@ odin run build_wc.odin -file -- release    # optimized build
 ./build/wc                                 # run as a window in your compositor
 ./build/wc --drm                           # run from a text console
 ```
-
-To install it as a login session on Arch, run `cd packaging/arch && makepkg -si`.
 
 ## Keys
 
