@@ -7,9 +7,7 @@ tiling desktop.
 
 ![Booth overview](assets/screenshots/booth-overview.png)
 
-| Tiled workspace | CRT workspace |
-|---|---|
-| ![tiling](assets/screenshots/booth-tiling.png) | ![crt](assets/screenshots/booth-crt-workspace.png) |
+![Three tiled windows on a workspace](assets/screenshots/booth-tiling.png)
 
 ## Features
 
