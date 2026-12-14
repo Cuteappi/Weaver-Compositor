@@ -11,7 +11,6 @@ tiling desktop.
 
 ## Features
 
-- Its own Wayland server library and protocol scanner, with no libwayland or wlroots
 - xdg-shell, layer-shell, clipboard and drag and drop, and zero-copy dma-buf clients with explicit sync
 - Dwindle, master and floating layouts, with focus that follows the mouse
 - A CRT shader with phosphor stripes, scanlines and curved glass
