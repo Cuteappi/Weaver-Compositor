@@ -31,11 +31,8 @@ the only package is the Arch one.
 Install the dependencies with pacman:
 
 ```sh
-sudo pacman -S odin vulkan-icd-loader libdrm libinput seatd libxkbcommon lua sdl3 wayland wayland-protocols
+sudo pacman -S odin vulkan-icd-loader libdrm libinput seatd libxkbcommon lua sdl3 shader-slang wayland wayland-protocols
 ```
-
-Slang's `slangc` is not in the Arch repos. Get it from the
-[Slang releases](https://github.com/shader-slang/slang/releases) and put it on your `PATH`.
 
 To install WC as a login session, build the package and install it:
 

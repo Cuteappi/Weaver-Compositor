@@ -26,7 +26,7 @@ pkgdesc='Weaver Compositor (WC): a 3D Wayland compositor in Odin and Vulkan, you
 arch=(x86_64)
 license=(custom)
 depends=(libdrm libinput libxkbcommon lua sdl3 seatd systemd-libs vulkan-icd-loader)
-makedepends=(odin wayland wayland-protocols)
+makedepends=(odin shader-slang wayland wayland-protocols)
 optdepends=(
 	'foot: the default terminal (MOD+Q; set WC_TERMINAL for another)'
 	'ffmpeg: Deck B plays your ~/Music'
@@ -61,8 +61,6 @@ prepare() {
 
 build() {
 	cd "$srcdir/wc"
-	# Slang's compiler is not in the Arch repos: the build finds `slangc` on PATH, in
-	# ~/.local/opt/slang, or wherever SLANGC points.
 	odin run build_wc.odin -file -- release
 }
 
